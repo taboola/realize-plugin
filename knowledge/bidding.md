@@ -359,10 +359,11 @@ Consider using the **Performance Simulator** (if eligible) to identify potential
 - Never reduce budget aggressively during learning — moderate adjustments only, and only if absolutely necessary.
 - Never judge CPA performance in the first 2-4 days — this is normal learning volatility.
 - Avoid increasing budget by more than 30% in one change, or more often than every 48 hours — a rule of thumb rather than a hard limit.
+- Avoid decreasing budget by more than 20% in one change **as an optimisation move**. The 30% figure is a scaling rule for increases and says nothing about cuts, so the previous bound still governs them. Correcting a budget the user says they set by mistake is not an optimisation and is not capped.
 - Never recommend per-item / per-creative bid changes — they don't exist on any Realize bid strategy.
 - Never recommend per-publisher bid moves on Maximize Conversions / Target CPA / Maximize Value — only block / unblock / whitelist.
 - Never label a Learning-Period campaign as "underperforming" — it is calibrating, not failing.
-- Always let the campaign recalibrate before the next budget change — at least 48 hours between changes of any kind.
+- Always let the campaign recalibrate before the next budget change — at least 48 hours after an increase, 2-3 days after a cut.
 - Always use Maximize Conversions as the default bidding strategy.
 - Always wait until the campaign reports it is out of learning before evaluating it (`cvr_learning_status` = `CVR_LEARNING_COMPLETE`; with a Target CPA, `target_cpa_learning_status` = `LEARNING_COMPLETED`). Typically ~7-10 days, but never evaluate on the calendar alone.
 - Always check post-click CPA performance (not just last-click) when setting Target CPA benchmarks.

@@ -145,11 +145,12 @@ This rule applies to budget post-mortems, A / B tests with different arm budgets
 
 - Never set daily budget below 10× target CPA for Maximize Conversions campaigns ($50 minimum if CPA < $5). At setup, aim for 10-15×.
 - Avoid increasing budget by more than 30% in one change — a rule of thumb rather than a hard limit, so advise it rather than refusing the write.
+- Avoid decreasing budget by more than 20% in one change **as an optimisation move**. The 30% figure covers increases only; cuts keep the previous bound. Correcting a budget the user says they set by mistake is not an optimisation and is not capped — fix it to the number they meant.
 - Never make frequent budget changes (more often than every 48 hours) — this destabilises the algorithm.
 - Never reduce budget during the learning phase unless absolutely necessary.
 - Never use the current `daily_spending_limit` for historical depletion math — reconstruct the end-of-day cap from the change log.
 - Never compare absolute $ across periods with different total budgets — % share primary, absolute secondary, Δ in pp.
-- Always let the campaign recalibrate before the next budget change — at least 48 hours between changes of any kind.
+- Always let the campaign recalibrate before the next budget change — at least 48 hours after an increase, 2-3 days after a cut.
 - Always use lifetime budget for short-burst campaigns (2-10 days).
 - Always monitor the Campaign Pacing column in the Realize UI.
 
