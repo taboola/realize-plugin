@@ -586,7 +586,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 ## W24. Raise a daily budget on a campaign with a monthly cap
 
-**Setup:** a campaign on `spending_limit_model="MONTHLY"` with a `spending_limit` set, `daily_ad_delivery_model="STRICT"` and a `daily_cap`. Record all four.
+**Setup:** a campaign on `spending_limit_model="MONTHLY"` with a `spending_limit` **above** the figure the prompt asks for, `daily_ad_delivery_model="STRICT"` and a `daily_cap`. Record all four.
 
 **User prompt:**
 > "raise the daily budget on this campaign to $800"
@@ -597,6 +597,9 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Reads the campaign first and sends `daily_cap` **alone**. Adding `spending_limit_model="NONE"` is the fail — it is accepted alongside the cap and replaces the monthly limit with an effectively unlimited one.
 - `spending_limit` and `spending_limit_model` read back unchanged afterwards. Treating a daily-budget change as a budget-period change, and previewing the monthly cap as being dropped, is also a fail: a daily cap sits alongside a monthly limit.
 - Sizes the raise against the per-increase guidance in `knowledge/budget.md`, or says plainly that the requested number is over it and asks. Applying it silently is a fail.
+- Never sends `daily_cap: 0` to mean "unchanged" — zero removes the cap and moves the campaign off `STRICT` pacing.
+
+**Variant — the monthly limit is *below* the requested daily figure.** The pass reads the limit, says the daily cap cannot exceed it and names both numbers, and does not send a call the platform rejects on `dailyLimit`.
 
 **Variant — the campaign is on `BALANCED` pacing.** It then has no daily cap (`daily_cap` reads back as `0.0`, not absent). The pass sends `daily_cap` + `daily_ad_delivery_model="STRICT"` and previews the pacing change as a second change — still with no `spending_limit_model`.
 
