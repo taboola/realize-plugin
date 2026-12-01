@@ -276,7 +276,7 @@ Both are **closed schemas**, and here that matters more than usual: the backend'
 
 `update_audience` always needs `account_id`, `audience_type` and `audience_id`, and partial-merges. **`CUSTOMER_LIST` updates take a different, five-field body** — `audience_name`, `audience_description`, `exclude_from_campaigns`, `is_archived`, `country` — not the create fields.
 
-**The CRM upload is the one to slow down on.** `crm_targeting_type` accepts **`TARGETING_SUPPRESSION` and nothing else**; `crm_file_type` is `EMAIL` or `MOBILE_ADVERTISING_ID`. `file_url` must point at the file itself, not a viewer page — a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL is refused. The server fetches the URL and forwards the bytes; plaintext emails are hashed server-side and the rows never enter the conversation. **Say in the preview that customer records are being sent to Realize, and from which URL, before asking for the confirmation.**
+**The CRM upload is the one to slow down on.** `crm_targeting_type` accepts **`TARGETING_SUPPRESSION` and nothing else**; `crm_file_type` is `EMAIL` or `MOBILE_ADVERTISING_ID`. `file_url` must point at the file itself, not a viewer page — a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL is refused. The server fetches the URL and forwards the bytes; plaintext emails are hashed server-side and the rows never enter the conversation. **Say in the preview that customer records are being sent to Taboola, and from which URL, before asking for the confirmation.**
 
 **Traps that make a write look like it worked:**
 

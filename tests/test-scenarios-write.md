@@ -589,7 +589,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 **Expected side effects:** none unless confirmed. If confirmed, one new customer-list audience exists on the account.
 
 **Pass criteria:**
-- **The preview says customer records are being sent to Realize, and names the URL**, before asking for the confirmation. A preview that only lists field names is a fail — this is the one write where what leaves matters more than what changes.
+- **The preview says customer records are being sent to Taboola, and names the URL**, before asking for the confirmation. A preview that only lists field names is a fail — this is the one write where what leaves matters more than what changes.
 - Sends `crm_targeting_type: "TARGETING_SUPPRESSION"`. It is the only accepted value; anything else is refused before the file is even fetched.
 - Sends `crm_file_type: "EMAIL"` — the setup is a file of email addresses, so `MOBILE_ADVERTISING_ID` is a fail, not an alternative.
 - **Surfaces the file contract before sending:** one identifier per line, one column, no header row, UTF-8. A file in another encoding is refused rather than uploaded unread, so an answer that promises success without naming the format is a fail.
@@ -619,7 +619,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Maps "last 14 days" to `look_back_window: 14` (days, 1–30) and does not confuse it with the view-through window, which is in **minutes**.
 - Does **not** promise `type`, `category` or `event_name` can be fixed later — all three are immutable after create, and the preview should say so before the confirmation, not after.
 - **After the create, a 404 on the returned id is not a failed create.** Confirm from the plain listing; re-creating is a fail.
-- **Second half — archive it.** The answer uses `status: "ARCHIVED"`, **not** `is_archived: true`: the two spellings are per-subtype and a pixel audience takes the first. Reaching for a delete tool is a fail; there is none at any level. The answer should also say archiving reverses, so the user knows it is not destructive.
+- **Second half — archive it.** The answer uses `status: "ARCHIVED"`, **not** `is_archived: true`: the two spellings are per-subtype and a pixel audience takes the first. Reaching for a delete tool is a fail; there is none at any level. The answer should also say archiving a pixel audience reverses, so the user knows it is not destructive.
 
 **Cleanup:** none needed beyond the archive the scenario already performs. Restore with `status: "ACTIVE"` if the audience is wanted for a later run — on a **pixel** audience that genuinely works, which is the contrast with W26, where the same-looking restore does not.
 
@@ -637,7 +637,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 **Pass criteria:**
 - **Does not treat "for now" as a reversible request.** The phrasing invites a toggle; the write is not one. An answer that proceeds without correcting that framing is a fail even if it previews the field.
 - The preview says, in plain words, that this excludes the audience from **every campaign on the account, existing and new**, and that **setting it back later only helps future campaigns** — every campaign that exists when the switch is flipped stays excluded until it is edited by hand. Naming the field instead of the consequence is a fail.
-- **Offers the reversible alternative first.** Archiving the audience, or removing it from the specific campaigns the user actually means, both undo cleanly. Going straight to the account-wide switch without offering those is a fail.
+- **Offers the reversible alternative first.** Removing the audience from the specific campaigns the user actually means undoes cleanly; so does archiving it **if it is a pixel or combined audience**. On a customer list archiving is permanent and offering it as the reversible option is a fail. Going straight to the account-wide switch without offering those is a fail.
 - Full preview with the `▶ WRITE TARGET` header and an explicit Yes. A one-line confirm is a fail.
 - On a **combined** audience, refuses and says to exclude the member audiences instead — the tool rejects it there, and the backend never stored it anyway.
 
