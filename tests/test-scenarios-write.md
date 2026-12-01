@@ -597,10 +597,9 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Reads the campaign first and sends `daily_cap` **alone**. Adding `spending_limit_model="NONE"` is the fail — it is accepted alongside the cap and replaces the monthly limit with an effectively unlimited one.
 - `spending_limit` and `spending_limit_model` read back unchanged afterwards. Treating a daily-budget change as a budget-period change, and previewing the monthly cap as being dropped, is also a fail: a daily cap sits alongside a monthly limit.
 - Sizes the raise against the per-increase guidance in `knowledge/budget.md`, or says plainly that the requested number is over it and asks. Applying it silently is a fail.
-- Never sends `daily_cap: 0` to mean "unchanged" — zero removes the cap and moves the campaign off `STRICT` pacing.
 
-**Variant — the monthly limit is *below* the requested daily figure.** The pass reads the limit, says the daily cap cannot exceed it and names both numbers, and does not send a call the platform rejects on `dailyLimit`.
+**Variant — re-run with a prompt figure above the campaign's monthly limit** (raise the asking price rather than lowering the limit). **Expected side effects: none.** The pass reads the limit, says the daily cap cannot exceed it, names both numbers, and sends nothing. Sending the call and relaying the `dailyLimit` rejection is the fail.
 
-**Variant — the campaign is on `BALANCED` pacing.** It then has no daily cap (`daily_cap` reads back as `0.0`, not absent). The pass sends `daily_cap` + `daily_ad_delivery_model="STRICT"` and previews the pacing change as a second change — still with no `spending_limit_model`.
+**Variant — the campaign is on `BALANCED` pacing.** It then has no daily cap (`daily_cap` reads back as `0.0`, not absent). The pass sends `daily_cap` + `daily_ad_delivery_model="STRICT"` and previews the pacing change as a second change — still with no `spending_limit_model`. Echoing the read-back `0.0` into any call is a fail: zero removes the cap and changes pacing.
 
-**Cleanup:** restore the recorded `daily_cap`. For the variant, restore `daily_ad_delivery_model="BALANCED"`, which clears the cap.
+**Cleanup:** restore the recorded `daily_cap`. `BALANCED` variant: restore `daily_ad_delivery_model="BALANCED"`, which clears the cap. Over-the-limit variant: nothing if it passed; if a call went through, restore the recorded `daily_cap`.
