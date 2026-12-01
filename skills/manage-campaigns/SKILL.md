@@ -25,7 +25,7 @@ If the user is *asking* about a campaign rather than changing it, route to the `
 
 | Tool | Required params | Idempotent? | Notes |
 |---|---|---|---|
-| `mcp__realize-mcp__create_campaign` | `account_id`, `name`, `marketing_objective`, `branding_text`, `spending_limit_model`, `bid_strategy` | No | Atomic. Ships PAUSED unless `is_active=true`. 15 optional targeting blocks (full-replace within block). **`spending_limit_model` is required *except* when `campaign_group_id` is set** — it then becomes optional (the campaign can take the group's budget). In a group that **shares** its budget you must omit the budget fields entirely; in a `CUSTOM` group the campaign may keep its own. See `references/mcp-write-surface.md`. |
+| `mcp__realize-mcp__create_campaign` | `account_id`, `name`, `marketing_objective`, `branding_text`, `spending_limit_model`, `bid_strategy` | No | Atomic. Ships PAUSED unless `is_active=true`. 15 optional targeting blocks (full-replace within block). **`spending_limit_model` is required *except* when `campaign_group_id` is set** — it then becomes optional (the campaign can take the group's budget). In a group that **shares** its budget you must omit the budget fields entirely. In a `CUSTOM` group the campaign may keep its own — but omitting them there does **not** mean "no budget": it copies the group's entire budget onto the campaign. Read the *Budget* bullet before composing the payload. See `references/mcp-write-surface.md`. |
 | `mcp__realize-mcp__update_campaign` | `account_id`, `campaign_id` | Yes | **Scalars partial-merge**; **targeting blocks full-replace within a section**. At least one updatable field required. |
 | `mcp__realize-mcp__create_native_item` | `account_id`, `campaign_id`, `url`, `title`, `description`, `thumbnail_url` | No | Optional `branding_text`, `cta`. New items typically PENDING_APPROVAL → RUNNING. |
 | `mcp__realize-mcp__update_native_item` | `account_id`, `campaign_id`, `item_id` | Yes | At least one updatable field required. |
@@ -33,7 +33,7 @@ If the user is *asking* about a campaign rather than changing it, route to the `
 | `mcp__realize-mcp__update_display_item` | `account_id`, `campaign_id`, `item_id` | Yes | At least one updatable field required. Arrays like `verification_pixel` are full-replace. |
 | `mcp__realize-mcp__create_conversion_rule` | `account_id`, `display_name`, `event_name`, `type`, `category`, `condition`, `look_back_window`, `include_in_total_conversions`, `status`, `effects` | No | **Account-level.** No tool-side defaults — every required field must be supplied. `type` / `category` / `event_name` immutable afterwards. Returns the server-assigned `id`. |
 | `mcp__realize-mcp__update_conversion_rule` | `account_id`, `rule_id` | Yes | **Partial-merge on every field, including `condition` and `effects`** — omitted fields keep their stored value. The only way to retire a rule (`status=DISABLED` / `ARCHIVED`); there is no delete tool. |
-| `mcp__realize-mcp__create_campaign_group` | `account_id`, `name`, `spending_limit_model` | No | **Group-level.** Closed schema — a misspelled field is rejected, not dropped. The budget period is required even when the split is `CUSTOM`. `marketing_objective` and `kpi` must travel together. See `references/mcp-write-surface.md` §3c. |
+| `mcp__realize-mcp__create_campaign_group` | `account_id`, `name`, `spending_limit_model` | No | **Group-level.** Closed schema — a misspelled field is rejected, not dropped. The budget period is required even when the split is `CUSTOM`. `marketing_objective` and `kpi` must travel together. On most accounts the group's objective is **read-only** — a per-account setting, off by default — so the call can be refused on that field, on create as much as on update. Offer it, do not promise it. See `references/mcp-write-surface.md` §3c. |
 | `mcp__realize-mcp__create_audience` | `account_id`, `audience_type` | No | **Account-level.** Closed schema, and the backend's deserializer throws on an unknown field. `audience_type` (`PIXEL` / `COMBINED` / `CUSTOMER_LIST`) decides what else is required. A `CUSTOMER_LIST` create **sends customer records to Taboola** — see §3d. |
 | `mcp__realize-mcp__update_audience` | `account_id`, `audience_type`, `audience_id` | Yes | **Account-level.** Partial-merge, closed schema. `CUSTOMER_LIST` updates take a different five-field body, not the create fields. **No delete exists anywhere** — archiving is the retirement, and it reverses for pixel and combined audiences; on a customer list the un-archive clears the flag without reactivating the segments, so it looks restored and is not. |
 | `mcp__realize-mcp__update_campaign_group` | `account_id`, `campaign_group_id` | Yes | **Group-level, and the widest blast radius on this surface** — changing the budget split or a shared group's budget reaches every campaign in the group, and `is_active=false` pauses them all. Closed schema, partial-merge. No delete. See §3c. |
@@ -44,7 +44,7 @@ For previews and merges, this skill also reads `mcp__realize-mcp__get_campaign`,
 
 These two tools differ from every other write in this skill in ways that matter, so they get their own rules.
 
-**The blast radius is the account, not one campaign.** A conversion rule feeds attribution and, when `include_in_total_conversions` is true, the account's Total Conversions — which is what Target CPA and Maximize Conversions bid against. Editing or retiring a rule can move reported performance and live bidding across every campaign that references it. The preview must name that consequence, not just the field diff.
+**The blast radius is the account, not one campaign.** A conversion rule feeds attribution and, when `include_in_total_conversions` is true, the account's Total Conversions — which is what Target CPA and Maximize Conversions bid against. Editing or retiring a rule can move reported performance and live bidding across every campaign that references it. The preview must name that consequence, not just the field diff. **Retiring also silently re-points campaigns at their group.** Disabling or archiving a rule detaches it from every campaign that optimized toward it, in one account-wide write, and a campaign that had **no other** optimized rule then falls back to its group's goal, while one with others keeps optimizing toward those. Campaign *groups* are not cleaned up the same way: a group keeps pointing at the retired rule. **If the retired rule was the group's only rule, that group's campaigns are left with a goal that decays** — they keep optimizing toward **the retired rule itself until it ages out of the reporting window**, then toward nothing at all — and never toward the account default. What a campaign optimizes toward is derived from recent conversion reporting, which does not exclude a retired rule, so the clock runs from the rule's **last recorded conversion, not from the retire**: up to about six weeks for a rule that was still converting, and **straight away** for one that had already gone quiet. The group still counts as setting a goal throughout, which is why the account default is never reached. Say which of the two states the campaigns are in rather than assuming the delay. Say both states, and say the delay: on the day of the retire nothing looks different. **And re-enabling the rule does not undo any of this**: the detach runs once, on the way into `DISABLED` / `ARCHIVED`, and nothing re-attaches the rule to the campaigns it was removed from. Turning it back on leaves every one of them where the retire left it, to be re-pointed by hand. Name all of it in the preview. (Platform source, checked 2026-11-04.)
 
 **Merge semantics are inverted from campaign targeting.** Campaign targeting blocks are *full-replace within a section*, so you must read-and-merge. Conversion rules **partial-merge on everything, including `condition` and `effects`** — so you send only the fields you're changing. Sending a "complete" object here is the mistake, and it's the opposite of the reflex the rest of this skill trains.
 
@@ -92,7 +92,7 @@ Two consequences, both blocking:
 1. **Read the current rule** — `get_conversion_rules(account_id, rule_id)` narrows the response to one rule.
 2. **Confirm ownership** against the write target (see `advertiser_id` above).
 3. **Build a minimal payload** — `account_id`, `rule_id`, and only the fields being changed. Never the read payload.
-4. **Render a diff preview.** For a retire (`status=DISABLED` / `ARCHIVED`), treat it as the destructive tier: state plainly that there is no delete, that retiring is irreversible in practice, and name what stops reporting. If `include_in_total_conversions` is changing, say that account-level Total Conversions will move.
+4. **Render a diff preview.** For a retire (`status=DISABLED` / `ARCHIVED`), treat it as the destructive tier: state plainly that there is no delete, that retiring is irreversible in practice, and name what stops reporting. **Also name where the optimization goes:** retiring detaches the rule from every campaign that optimized toward it, and a campaign that had **no other** optimized rule then falls back to its group's goal, while one with others keeps optimizing toward those. Campaign *groups* keep pointing at the retired rule, so say the group should be checked too. **If the retired rule was the group's only rule, that group's campaigns are left with a goal that decays** — they keep optimizing toward **the retired rule itself until it ages out of the reporting window**, then toward nothing at all — and never toward the account default. What a campaign optimizes toward is derived from recent conversion reporting, which does not exclude a retired rule, so the clock runs from the rule's **last recorded conversion, not from the retire**: up to about six weeks for a rule that was still converting, and **straight away** for one that had already gone quiet. The group still counts as setting a goal throughout, which is why the account default is never reached. Say which of the two states the campaigns are in rather than assuming the delay. Say both states, and say the delay: on the day of the retire nothing looks different. **And re-enabling the rule does not undo any of this**: the detach runs once, on the way into `DISABLED` / `ARCHIVED`, and nothing re-attaches the rule to the campaigns it was removed from. Turning it back on leaves every one of them where the retire left it, to be re-pointed by hand. If `include_in_total_conversions` is changing, say that account-level Total Conversions will move.
 5. **Confirm, then call `update_conversion_rule` once.**
 6. **Verify** with `get_conversion_rules(account_id, rule_id)`.
 
@@ -205,7 +205,7 @@ Use `AskUserQuestion` for any required field the user did not supply. Validate a
 | `name` | Any text | Internal identifier. |
 | `marketing_objective` | `BRAND_AWARENESS`, `DRIVE_WEBSITE_TRAFFIC`, `LEADS_GENERATION`, `ONLINE_PURCHASES`, `MOBILE_APP_INSTALL` | See enum guidance below. |
 | `branding_text` | Any text | Shown publicly under each item — "site name or product you're promoting". |
-| `spending_limit_model` | `NONE`, `MONTHLY`, `ENTIRE` | If `MONTHLY` or `ENTIRE`, `spending_limit` is also required. Required on create **unless** `campaign_group_id` is set. In an `AUTOMATIC`, `FULLY_SHARED` or `CPA_BASED_ALLOCATION` group — anything but `CUSTOM` — it must be **omitted entirely**, and so must `spending_limit`, `daily_cap` and `daily_ad_delivery_model`. Do not ask the user for them. |
+| `spending_limit_model` | `NONE`, `MONTHLY`, `ENTIRE` | If `MONTHLY` or `ENTIRE`, `spending_limit` is also required. Required on create **unless** `campaign_group_id` is set. In a managed-budget group — any `budget_distribution_method` but `CUSTOM` — it is one of four budget fields that must all be **omitted entirely**; the list is in `references/mcp-write-surface.md` §1. Do not ask the user for them. In a `CUSTOM` group they are optional, and omitting them has a consequence worth previewing — see the *Budget* bullet. |
 | `bid_strategy` | `SMART`, `FIXED`, `TARGET_CPA`, `MAX_CONVERSIONS`, `MAX_VALUE` | Drives the budget minimums — see below. |
 
 **Common optional scalars:**
@@ -229,12 +229,12 @@ Use `AskUserQuestion` for any required field the user did not supply. Validate a
 
 **Conversion goal on a campaign in a group — a replace, not an add.** Writing `conversion_rules` on a campaign **overrides** every rule it inherits from its Campaign Group; the inherited ones stop applying to it. That changes what the bidder optimizes toward on a live campaign. If the campaign has a `campaign_group_id`, read the group first and put both sets in the preview — inherited now, campaign-only after. And when the user's premise is "this campaign has no conversion goal", check whether it is inheriting one before acting on that.
 
-**Bid Strategy × Budget minimums** (Taboola-published; enforce before submitting). **Exception: a campaign in a Campaign Group that shares its budget carries no budget of its own, so there is nothing to validate — skip the gate rather than blocking the create.** Check the group's budget against **10× the CPA goal multiplied by the number of campaigns in the group** — the 10× rule is per campaign (`knowledge/budget.md`). If you cannot establish that count, say the group's budget could not be assessed rather than guessing; if it falls short, say so as advice about the group, not as a refusal of the campaign.
+**Bid Strategy × Budget minimums** (Taboola-published; enforce the floor before submitting — the setup range is advice, the floor is the bar). **Exception: a campaign in a Campaign Group that shares its budget carries no budget of its own, so there is nothing to validate — skip the gate rather than blocking the create.** This exception is for **shared-budget** groups only. A campaign in a `CUSTOM` group does carry a budget — its own if you sent one, the group's whole budget if you did not — so the gate still applies there, against whichever of the two it ends up with. Check the group's budget against **10× the CPA goal multiplied by the number of campaigns in the group** — the 10–15× rule is per campaign (`knowledge/budget.md`). If you cannot establish that count, say the group's budget could not be assessed rather than guessing; if it falls short, say so as advice about the group, not as a refusal of the campaign.
 
-| Bid Strategy | Minimum daily budget |
+| Bid Strategy | Daily budget |
 |---|---|
-| `MAX_CONVERSIONS` | **10× the CPA goal** per day (learning-phase stability with conversion optimization). |
-| `TARGET_CPA` | **10× the CPA goal** per day ($50/day minimum if CPA < $5). Same floor as `MAX_CONVERSIONS` — see `knowledge/bidding.md`. |
+| `MAX_CONVERSIONS` | **10–15× the CPA goal** per day at setup; **10× is the minimum** once the campaign has stabilised (learning-phase stability with conversion optimization). |
+| `TARGET_CPA` | **10–15× the CPA goal** per day at setup, **10×** minimum once stable ($50/day minimum if CPA < $5). Same floor as `MAX_CONVERSIONS` — see `knowledge/bidding.md`. |
 | `SMART` (Enhanced CPC) | **5× the CPA goal** per day, with a **150× CPA monthly** minimum. |
 | `FIXED` | Set per your campaign requirements; no published Taboola minimum. |
 | `MAX_VALUE` | Set per your campaign requirements; surface the formula but don't block on a hard minimum unless a CPA goal is supplied. |
@@ -250,7 +250,7 @@ If the user supplies a budget below the relevant minimum, refuse the submission,
 `create_campaign` with a `campaign_group_id` inherits from the group, and the user cannot see any of it in the fields they gave you. Read the group per `knowledge/campaign-structure.md` → *Reading a campaign group* and carry two things into the preview:
 
 - **Flight dates.** The campaign's dates must fall inside the group's, and **dates you omit are taken from the group**. A "Q4" campaign created into a group whose flight ends 31 Oct will end 31 Oct. Show the inherited dates as explicit lines — `start_date: (from the group) 2026-07-01` — never as blanks.
-- **Budget.** Setting `campaign_group_id` at all makes `spending_limit_model` optional. In a `CUSTOM` group the campaign may still carry its own budget — send the budget fields if that is what the user wants. In a **managed-budget** group — `AUTOMATIC`, `FULLY_SHARED` or `CPA_BASED_ALLOCATION`, i.e. anything but `CUSTOM` — you must omit `spending_limit_model`, `spending_limit`, `daily_cap` and `daily_ad_delivery_model` entirely; the API rejects them. Say in the preview that the campaign carries no budget of its own and is paced by the group — a preview with no budget line at all reads as an oversight.
+- **Budget.** Setting `campaign_group_id` at all makes `spending_limit_model` optional. In a `CUSTOM` group the campaign may still carry its own budget — send the budget fields if that is what the user wants, and **do not leave them out to mean "no budget of its own"**: omitting all four on a create into a `CUSTOM` group whose own budget is limited makes the campaign inherit **the group's budget as its own limit, in full and undivided** — the group's monthly limit if it has one, otherwise its lifetime total, plus the group's daily cap and pacing — so a campaign the user expects to be small can be created able to spend the whole group budget. Some groups carry only a cap and no overall limit, and the campaign then inherits the cap and no total, so read the group and say what it actually ends up with rather than promising an amount that may not exist. Say which budget the campaign will carry, in money, before the confirm. Two more traps on the same path: if the group's budget is unlimited, omitting all four is rejected for a missing `daily_ad_delivery_model` instead; and sending **any one** of the four makes both `daily_ad_delivery_model` and `spending_limit_model` required, though §1 lists them as optional here. The safe shapes are: omit all four, having first read the group's budget and said what the campaign will carry; or send a complete budget — `spending_limit_model` and `daily_ad_delivery_model` always, `daily_cap` with `STRICT` pacing, and `spending_limit` **only** with `MONTHLY` or `ENTIRE` — sent alongside `NONE` it is ignored at best, and under `STRICT` pacing the call is rejected outright. (Platform source, checked 2026-11-04.) In a **managed-budget** group — any `budget_distribution_method` but `CUSTOM`; see `knowledge/campaign-structure.md` → *Campaign Groups* for which values those are and why — you must omit all four of them entirely — listed in `references/mcp-write-surface.md` §1 — because the API rejects them. Omitting them is safe: the campaign carries no budget of its own; the group owns and paces it. Say that in the preview — a preview with no budget line at all reads as an oversight.
 
 ### 2. Render preview and confirm
 
@@ -297,8 +297,8 @@ If the user did not explicitly say to launch, set `is_active=false` (or omit, si
 
 1. Resolve `account_id`, `campaign_id`.
 2. Call `get_campaign` to capture current state.
-3. **If the response carries a `campaign_group_id` that is a positive number** (`0` / `null` / `""` / absent all mean ungrouped — do not search for them), and any field you are about to change is `spending_limit_model` / `spending_limit` / `daily_cap` / `daily_ad_delivery_model`, read the group before previewing anything. Read it per `knowledge/campaign-structure.md` → *Reading a campaign group*. An unread group is **not** an unshared one — if you cannot confirm the budget setup, say so instead of previewing the write. If the group shares its budget across its campaigns, **stop**: those four fields are locked on the campaign and the API rejects them. Say the budget lives on the Campaign Group, not on the campaign. Changing it there is a write this skill performs — `update_campaign_group`, per *Creating or updating a campaign group* — and it reaches every campaign in the group, so offer it as the next step rather than sending the user to the Realize UI. Non-budget scalars (name, bid, tracking code) are unaffected — carry on to step 4.
-4. **If `campaign_group_id` is one of the fields being changed, it is an attach and nothing else.** `update_campaign` can only put a campaign that is currently in **no** group into a group, and only into a `CUSTOM`-budget one. If the campaign already has a positive `campaign_group_id`, refuse: moving or detaching has no MCP tool at any level and is a Realize UI action. If it is ungrouped, read the target group per `knowledge/campaign-structure.md` → *Reading a campaign group* and refuse unless it is `CUSTOM`. Realize also gates attaching on a per-account setting that defaults to off, so an attach can be refused for a reason unrelated to the group — do not promise it will land. And it allows an attach **only** to a `CUSTOM`-budget group, so a `FULLY_SHARED` or `AUTOMATIC` target is rejected — testing only for `AUTOMATIC` lets the `FULLY_SHARED` case through to a call that cannot land. **The preview must say the attach cannot be undone from here** — once the campaign is in the group it only comes out in the Realize UI, and in a managed-budget group it hands over budget control for good. A user confirming an ordinary-looking diff must not discover that afterwards.
+3. **If the response carries a `campaign_group_id` that is a positive number** (`0` / `null` / `""` / absent all mean ungrouped), and any budget field is among the changes, read the group first per `knowledge/campaign-structure.md` → *Reading a campaign group*. An unread group is **not** an unshared one: if you cannot confirm the setup, say so rather than previewing. If the group owns the budget, **stop** — those fields are locked on the campaign and the API rejects them. Say the budget lives on the group, and offer `update_campaign_group` as the next step rather than the Realize UI. Non-budget scalars are unaffected; carry on to step 4.
+4. **If `campaign_group_id` is among the changed fields, it is an attach and nothing else.** `update_campaign` can only put a currently ungrouped campaign into a `CUSTOM`-budget group — the full rule, both account gates and what each failure looks like are in `references/mcp-write-surface.md` → *Campaign groups and the budget they own*. If the campaign already has a group, refuse: moving and detaching are Realize UI actions, and taking a campaign out of a group pauses it. If it is ungrouped, read the target group and refuse any managed-budget target — testing only for `AUTOMATIC` lets the other managed values through to a call that cannot land. **The preview must say the attach cannot be undone from here**, and that in a managed-budget group it hands over budget control for good.
 5. Render diff preview:
    ```
    ▶ WRITE TARGET: <account_name> (<account_id>)
@@ -400,25 +400,13 @@ Never call `update_campaign(publisher_targeting=...)` without reading the existi
 
 Status gates which fields can be edited. The skill enforces this before previewing:
 
-```
-1. Resolve account_id, campaign_id, item_id.
-2. Call get_item(account_id, campaign_id, item_id).
-3. Inspect item.status:
-   - REJECTED → refuse: "This item is REJECTED — Realize will not accept edits.
-                Want me to create a replacement item via create_native_item instead?"
-                Stop here.
-   - RUNNING or PAUSED → only is_active + minor metadata are editable.
-     If the user's requested change touches title / url / description / thumbnail / cta:
-       refuse the substantive edit. Offer the alternative:
-         a) toggle the existing item to is_active=false via update_native_item,
-         b) create a replacement via create_native_item.
-   - PENDING_APPROVAL → all fields editable; proceed.
-4. Render preview tier appropriate to the change:
-   - is_active toggle only → one-line confirm:
-     "▶ WRITE TARGET: <account_name> (<account_id>) — Pause item <id> ('<title>')? [y/N]"
-   - non-is_active edits → full diff preview as in the scalar-update pattern above.
-5. AskUserQuestion → submit on Yes.
-```
+1. Resolve `account_id`, `campaign_id`, `item_id`, then call `get_item`.
+2. **Read `approval_state` first — it decides, and `status` is secondary.** `approval_state` carries `APPROVED`, `REJECTED` or `PENDING`; `PENDING_APPROVAL` and `CRAWLING` are `status` values.
+   - **`approval_state` REJECTED** — give the reason first, from the `policy_review` already in the payload, then **offer the edit; do not refuse it**. Editing a rejected ad is how it is resubmitted. The preview must say three things: it re-enters review; it will not go live on this write, because a rejected ad cannot be set active in the same call; and some accounts cap resubmissions, so the write can still come back refused, with a replacement ad as the fallback. If the change the user asked for is what clears the rejection, say so and use their wording. Phrasing: `knowledge/creative.md` → *Reading why something was rejected*.
+   - **`status` CRAWLING** — edits are refused on most accounts while Realize crawls the landing page. Say it is still being crawled and offer to try again shortly.
+   - **`status` RUNNING or PAUSED** — in practice only `is_active` and minor metadata apply. If the change touches title / url / description / thumbnail / cta, refuse the substantive edit and offer either deactivating the item or creating a replacement.
+   - **`status` PENDING_APPROVAL** — all fields editable; proceed.
+3. Render the preview tier the change deserves — an `is_active` toggle takes the one-line confirm, anything else the full diff — then submit on an explicit Yes.
 
 For `update_native_item` arrays (`verification_pixel`, `viewability_tag`): the array fields are full-replace within their section. To edit one entry, read with `get_item`, modify locally, send the merged result.
 
@@ -456,16 +444,10 @@ Same status-gated pattern as `update_native_item`:
 ```
 1. Resolve account_id, campaign_id, item_id.
 2. Call get_item(account_id, campaign_id, item_id).
-3. Inspect item.status:
-   - REJECTED → refuse: "This item is REJECTED — Realize will not accept edits.
-                Want me to create a replacement item via create_display_item instead?"
-                Stop here.
-   - RUNNING or PAUSED → only is_active + minor metadata are editable.
-     If the user's requested change touches ad_tag / asset_url / dimensions / creative_name:
-       refuse the substantive edit. Offer the alternative:
-         a) toggle the existing item to is_active=false via update_display_item,
-         b) create a replacement via create_display_item.
-   - PENDING_APPROVAL → all fields editable; proceed.
+3. Inspect the status gate exactly as `update_native_item` does above — same fields, same
+   order, same rejection handling. The only difference is the substantive-edit list: here it is
+   ad_tag / asset_url / dimensions / creative_name, and the alternatives offered are
+   `update_display_item` to deactivate, or `create_display_item` for a replacement.
 4. Render preview tier appropriate to the change (same tiers as update_native_item).
 5. AskUserQuestion → submit on Yes.
 ```
@@ -476,7 +458,7 @@ For `update_display_item` arrays (`verification_pixel`, `viewability_tag`): same
 
 `create_campaign_group` and `update_campaign_group` are wired here. They are the widest-reaching writes on this surface, so they get their own procedure rather than borrowing the campaign one. Field-by-field reference: `references/mcp-write-surface.md` §3c.
 
-**Why they are not like the other writes.** Every other write in this skill changes one object. A group write can change every campaign in the group — switching how the budget is split takes budget control away from all of them, changing a shared group's budget reaches all of them, and `is_active=false` pauses all of them. That is what the preview has to carry.
+**Why they are not like the other writes.** Every other write in this skill changes one object; a group write can change every campaign in the group. The preview must name what it reaches — the full list is in `references/mcp-write-surface.md` §3c under *What the preview must say*, and it is longer than people expect.
 
 ### Workflow
 
@@ -484,17 +466,18 @@ For `update_display_item` arrays (`verification_pixel`, `viewability_tag`): same
 2. **On an update, read the group first** — `get_campaign_groups(account_id, campaign_group_id="<id>")`, **by id**, per `knowledge/campaign-structure.md` → *Reading a campaign group*. If the user named the group instead of giving an id, find it with the list form, then read the match by id. A preview built on values you did not read is a preview of blanks.
 3. **Count what it reaches.** No tool returns a group's members, so page `list_campaigns` for the account and count the rows whose `campaign_group_id` matches; name them if there are only a few. If the account cannot be paged, say *"every campaign in this group — I could not count them"*. Never guess a number, and never drop the sentence because the number is missing.
 4. **Settle the pairs before building the payload.**
-   - `marketing_objective` and `kpi` travel together — upstream does not say what a lone objective produces, so ask for both. The allowed pairings are in §3c.
-   - On create, `spending_limit_model` is required whatever the budget split, and `NONE` additionally requires `daily_cap` **and** `daily_ad_delivery_model: STRICT`.
-   - `AUTOMATIC` rejects an **unlimited** group budget — `NONE` with no daily cap and no limit at all. `NONE` plus a `daily_cap` is accepted. The same applies to `FULLY_SHARED` — settle the budget in the same conversation rather than firing a call the API will refuse.
-5. **Render a full preview — in the user's words, never the API's.** This is the one place the generic full-preview template does **not** apply: field names and enum values do not go in front of the user. `os/guardrails.md` carries the approved plain-English phrasing, and §3c has a worked example. The preview must lead with the `▶ WRITE TARGET` header, say what the change is, and say what it reaches.
-6. **Wait for an explicit Yes.** There is no one-line tier for a group write, including for `is_active`.
-7. **Read the response back.** It reports anything the tool changed about the request — a `daily_cap` sent with `BALANCED` comes back as `STRICT`, for instance. Tell the user what actually landed, not what you sent.
+   - `marketing_objective` and `kpi` travel together — ask for both. On **create** the tool **rejects** an objective sent without a kpi; on **update** it checks the pair you would end up with, resolving whichever side you omit against the stored group. It enforces the pair whenever the write touches either field — a rename or a pause on a group whose stored pair is already illegal passes untouched. **Read the valid pairs from the tool's own description** — they are not copied here, because a copy could only drift out of agreement with the table the tool validates against.
+   - On create, `spending_limit_model` is required whatever the budget split. **`NONE` on its own is a valid, unlimited budget** — it needs a `daily_cap` only once another budget field travels with it. Full rule: `references/mcp-write-surface.md` §3c.
+   - A managed-budget group rejects an **unlimited** budget — `NONE` with no daily cap and no limit at all. `NONE` plus a `daily_cap` is accepted. Settle the budget in the same conversation rather than firing a call the API will refuse.
+5. **Check the name before sending, on a create or a rename.** Group names are unique per account and the platform enforces it, so a collision is a rejected call, not a duplicate group. `get_campaign_groups(account_id, search_text="<the name>")` matches a name substring, so compare exactly rather than trusting a hit. If that comes back empty, **check the deleted groups too** — `statuses=["TERMINATED"]` — because a deleted group keeps its name reserved and the default listing hides it, which is the collision the user cannot see and will not understand. If the name is taken, say which group holds it and whether that group is deleted, then ask for another name rather than inventing one.
+6. **Render a full preview — in the user's words, never the API's.** This is the one place the generic full-preview template does **not** apply: field names and enum values do not go in front of the user. `os/guardrails.md` carries the approved plain-English phrasing, and §3c has a worked example. The preview must lead with the `▶ WRITE TARGET` header, say what the change is, and say what it reaches.
+7. **Wait for an explicit Yes.** There is no one-line tier for a group write, including for `is_active`.
+8. **Read the response back.** It reports anything the tool changed about the request — a `daily_cap` sent with `BALANCED` comes back as `STRICT`, for instance. Tell the user what actually landed, not what you sent.
 
 ### Two things to say out loud
 
 - **There is no delete.** Deleting a group terminates all its campaigns, so `is_active=false` is the retirement. Never imply a group can be removed.
-- **Switching the budget split to a managed mode is one-way in practice.** Upstream does not document what happens to the campaigns' own budgets if the group returns to `CUSTOM`, so do not present it as a toggle that can be undone.
+- **Switching the budget split to a managed mode is one-way in practice.** Going back to `CUSTOM` splits the group's budget **equally** across its campaigns rather than restoring what each had, and bid strategies rewritten by the switch are not restored at all. Do not present it as a toggle that can be undone.
 
 ## Creating or updating an audience
 
@@ -534,7 +517,7 @@ If `get_campaign` returns the prior state immediately after a save, wait a minut
 
 ## UI fallback — actions this plugin does not perform
 
-Everything in this section has no MCP tool at all, so the honest sentence is that the platform does not expose it — not that this plugin chose not to. **Two subsections below open by naming writes that *are* wired** — campaign groups and audiences — because in both, the request that reaches a wired write looks identical to the one that cannot be served ("move this campaign", "archive this audience"). Read those two openings before refusing anything in their area.
+Almost nothing in this section is something **this plugin** does — the inline exceptions below are flagged where they sit — so that is the sentence the user gets — "I don't do that here", plus the screen it lives on when you actually have its path. Do not tell them the platform cannot do it or that no tool exists (`os/guardrails.md` carries why). Whether the cause is our choice or a missing API is a maintenance fact, recorded in `.claude/CLAUDE.md`, not part of the answer. **Two subsections below open by naming writes that *are* wired** — campaign groups and audiences. They sit here because each looks identical to a request that cannot be served ("move this campaign", "archive this audience").
 
 These remain Realize-UI-only. Do not fabricate tools for them. **Do not fabricate deeplink URLs either** — the Realize UI's URL structure has not been formally captured for the plugin, so a guessed link will 404. Use the menu paths below verbatim and let the user navigate.
 
@@ -552,15 +535,15 @@ The duplicated campaign re-enters the 24–48 hour review.
 
 ### Bulk operations
 
-Multi-select pause/resume/edit operations on the Campaigns or Items list are UI-only. The MCP write tools handle one entity at a time. For "pause everything except X", surface that there's no batch API and offer to either (a) script the per-entity calls one by one (each gets its own confirmation) or (b) point the user to the UI for the bulk action.
+Multi-select pause/resume/edit operations on the Campaigns or Items list are UI-only. The MCP write tools handle one entity at a time. For "pause everything except X", say you do one campaign at a time here, and offer to either (a) script the per-entity calls one by one (each gets its own confirmation) or (b) point the user to the UI for the bulk action.
 
 ### Campaign groups — moving or detaching a campaign
 
 Three shapes, and only one of them is a write this skill performs. Classify before answering.
 
-- **Creating or editing a group is NOT on this list** — `create_campaign_group` / `update_campaign_group` are wired, and this skill performs them behind the usual preview-then-confirm gate. The preview must say what the write reaches, in plain language and with a count where one can be had: switching how the budget is split takes budget control away from **every campaign in the group**, a shared group's budget change reaches all of them, and `is_active=false` pauses them all. The procedure is in *Creating or updating a campaign group* above; §3c of `references/mcp-write-surface.md` carries the fields. There is no delete — deleting a group terminates its campaigns, so the supported retirement is `is_active=false`.
-- **Move a campaign to a different group, or take it out of one** — no MCP tool at any level. **First check it really is a move:** read the campaign and look at `campaign_group_id`. **"Has a group" means `campaign_group_id` is a positive number — `0`, `null`, `""` and an absent key all mean ungrouped, and none of them is a group id to search for.** If it is ungrouped, the user said "move" but means attach — that is the next bullet, and refusing it is a wrong answer. Only when the campaign already sits in a group is this a move: `campaign_group_id` on `update_campaign` attaches only, and there is no detach parameter. Same redirect to the **Campaign Groups** area of the Realize UI, which is where it is done. Say it is a Realize UI action — not that Realize cannot do it.
-- **Putting a still-ungrouped campaign into a group is NOT on this list.** `campaign_group_id` on `create_campaign` / `update_campaign` is a gated write this skill performs — see `references/mcp-write-surface.md` → *Campaign groups and the budget they own*. On `update_campaign` it is **attach only**, and only to a group whose campaigns keep their own budgets. On `create_campaign` the new campaign may go into **any** group — including one that shares its budget, where you then omit the campaign's budget fields entirely. Do not redirect either case here. **The preview must say the attach cannot be undone here** — there is no detach or move anywhere in the MCP, so once the campaign is in the group it only comes out in the Realize UI. In a shared-budget group it also hands budget control to the group permanently. A user confirming an ordinary-looking diff must not discover that afterwards.
+- **Creating or editing a group is NOT on this list** — `create_campaign_group` / `update_campaign_group` are wired, and this skill performs them behind the usual gate. Procedure: *Creating or updating a campaign group* above; fields and the full blast radius: `references/mcp-write-surface.md` §3c. There is no delete — deleting a group terminates its campaigns, so the supported retirement is `is_active=false`.
+- **Move a campaign to a different group, or take it out of one** — not something this plugin does. **Check it really is a move first:** a campaign with no group means the user said "move" and means attach, which is the next bullet, and refusing it is the wrong answer. For a real move, redirect to the **Campaign Groups** area of the Realize UI and say that coming out of a group pauses the campaign.
+- **Putting a still-ungrouped campaign into a group is NOT on this list.** It is a gated write this skill performs — step 4 of *Updating a campaign* above, rules in `references/mcp-write-surface.md` → *Campaign groups and the budget they own*. Note `create_campaign` may target **any** group, including one that shares its budget; `update_campaign` may not. Do not redirect either case here.
 
 One consequence worth catching early: if a campaign sits in a group that **shares its budget across campaigns**, the campaign's own budget fields are locked and the API rejects them. Check that by reading the group **by id**, per `knowledge/campaign-structure.md` → *Reading a campaign group* — that read returns the full record, budget fields included. If `budget_distribution_method` is still absent after a by-id read, do not infer `CUSTOM`: say the budget setup could not be confirmed. "Raise the daily budget on campaign X" is then a group-level change — `update_campaign_group`, first bullet, not a campaign write.
 
@@ -582,7 +565,7 @@ Conversion **rules** are now MCP-backed (see *Conversion rules — account-level
 
 - **Installing the pixel** — the Shopify app, the WordPress plugin, the WooCommerce integration, a Google Tag Manager template, or a manual base-code install.
 - **Codeless conversion setup** — defining a conversion by clicking elements in the page.
-- **Test-firing a pixel** — there is no tool that fires a test event.
+- **Test-firing a pixel** — not something this plugin does.
 - **Pixel binding on DSP rules** — those rules can be renamed and retired via MCP, but their pixel binding and other DSP-only fields are console-only.
 
 For any of these, name the UI as where the work happens. If the user asked *how* to do it rather than asking the plugin to do it, the steps can come from `knowledge/tracking.md` or, when that's silent, the `web-fallback` skill — the UI redirect stays in the answer either way.
@@ -603,7 +586,7 @@ For any of these, name the UI as where the work happens. If the user asked *how*
 - **Never coerce opaque IDs.** `account_id`, `campaign_id`, and `item_id` come from the API as strings. Pass them through verbatim — no numeric casting, no re-casing, no stripping.
 - **Always source currency from `search_accounts`.** Monetary scalars (`daily_cap`, `cpc`, `cpa_goal`, etc.) are in the account's default currency. Do not assume USD.
 - **`update_campaign` targeting touches MUST be preceded by `get_campaign`.** Full-replace semantics mean a partial block silently deletes the dimensions the user didn't mention.
-- **`update_native_item` is status-gated.** Skipping the `get_item` status check risks attempting an edit that the server will reject (REJECTED items) or accept but fail to apply (RUNNING/PAUSED items receiving non-`is_active` fields, depending on the field).
+- **`update_native_item` is status-gated — read `get_item` before editing.** A REJECTED ad **can** be edited (that is how it is resubmitted), but it cannot be set active in the same write; a CRAWLING ad is refused on most accounts. Skipping the read means promising an edit the server may not apply.
 - **Review cycle applies to edits, not just creation.** Every successful write re-enters the 24–48 hour review queue. Set that expectation in the post-write message.
 - **Data may lag briefly** in MCP results after a write. If `get_campaign` returns the prior state right after a save, wait a minute and retry once — once.
 - **Never disable a live conversion rule to free up its event name.** The backend permits a second rule on an event once the incumbent is DISABLED, which makes this look like a valid path around a rejected create. It isn't: it stops conversion reporting for every campaign using that rule. Surface the choice to the user instead.
