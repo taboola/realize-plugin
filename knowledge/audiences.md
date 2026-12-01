@@ -24,12 +24,12 @@ And two facts about the MCP and the API rather than about this plugin's choices:
 
 | Capability | Upstream |
 |---|---|
-| Build a predictive audience (audience expansion) from a seed audience | **No tool at any level** — the Realize UI only |
+| Build a predictive audience (audience expansion) from a seed audience | **No MCP tool** — the Realize UI. The Realize API does have a create endpoint (verified 2026-12-01), so this is not a platform gap: say it is not something this plugin does, never that Realize cannot. |
 | Delete an audience | **No endpoint exists anywhere, not even in the UI** |
 
-**Three states, and they must not be collapsed into each other.** *Wired* is what this plugin does today. *No tool at any level* is a platform fact. *No endpoint exists* means not even the UI deletes — archiving is the only retirement. Archiving reverses for every subtype — `status: ACTIVE` for a pixel audience, `is_archived: false` for the rest.
+**Three states, and they must not be collapsed into each other.** *Wired* is what this plugin does today. *No MCP tool* means the Realize API can do it and this plugin cannot — so the user hears "not here, use the screen", never "Realize can't". *No endpoint exists* means not even the UI deletes — archiving is the only retirement. Archiving reverses for pixel and combined audiences only — on a customer list it is permanent; see the traps below.
 
-`create_audience` and `update_audience` go through the `manage-campaigns` preview-then-confirm gate like every other write. A CRM customer-list upload sends customer records to Realize, so the preview says that before asking for the confirmation — the point is that the user knows what leaves, not that the plugin refuses.
+`create_audience` and `update_audience` go through the `manage-campaigns` preview-then-confirm gate like every other write. A CRM customer-list upload sends customer records to Taboola, so the preview says that before asking for the confirmation — the point is that the user knows what leaves, not that the plugin refuses.
 
 ## Reading an audience
 

@@ -1,6 +1,6 @@
 ---
 name: manage-campaigns
-description: Create and update Realize campaigns, campaign groups, audiences, native + display items, and account-level conversion rules via the Realize MCP write tools. Activates on any write-intent request — create, edit, pause/resume, launch, budget changes, bid changes, targeting edits, creative swaps, conversion-rule creation, attribution-window changes, retiring a conversion rule, uploading a CRM customer list, editing or archiving an audience. Enforces a tiered preview-then-confirm pattern with a mandatory account-identity header on every confirmation so the user always sees which account is being mutated. Falls back to a UI reference for actions the MCP does not currently expose (delete, duplicate, bulk operations, pixel installation, codeless-conversion setup, pixel test-fire, moving or detaching a campaign between campaign groups). Grounded in the realize-toolkit's setup guidance and Taboola's official setup guide for the input-validation heuristics (Marketing Objective enum, Bid Strategy × budget minimums, learning-phase defaults).
+description: Create and update Realize campaigns, campaign groups, audiences, native + display items, and account-level conversion rules via the Realize MCP write tools. Activates on any write-intent request — create, edit, pause/resume, launch, budget changes, bid changes, targeting edits, creative swaps, conversion-rule creation, attribution-window changes, retiring a conversion rule, uploading a CRM customer list, editing or archiving an audience. Enforces a tiered preview-then-confirm pattern with a mandatory account-identity header on every confirmation so the user always sees which account is being mutated. Falls back to a UI reference for actions this plugin does not perform (delete, duplicate, bulk operations, building a predictive audience from a seed, pixel installation, codeless-conversion setup, pixel test-fire, moving or detaching a campaign between campaign groups). Grounded in the realize-toolkit's setup guidance and Taboola's official setup guide for the input-validation heuristics (Marketing Objective enum, Bid Strategy × budget minimums, learning-phase defaults).
 allowed-tools: ["Read", "Grep", "AskUserQuestion"]
 ---
 
@@ -34,9 +34,9 @@ If the user is *asking* about a campaign rather than changing it, route to the `
 | `mcp__realize-mcp__create_conversion_rule` | `account_id`, `display_name`, `event_name`, `type`, `category`, `condition`, `look_back_window`, `include_in_total_conversions`, `status`, `effects` | No | **Account-level.** No tool-side defaults — every required field must be supplied. `type` / `category` / `event_name` immutable afterwards. Returns the server-assigned `id`. |
 | `mcp__realize-mcp__update_conversion_rule` | `account_id`, `rule_id` | Yes | **Partial-merge on every field, including `condition` and `effects`** — omitted fields keep their stored value. The only way to retire a rule (`status=DISABLED` / `ARCHIVED`); there is no delete tool. |
 | `mcp__realize-mcp__create_campaign_group` | `account_id`, `name`, `spending_limit_model` | No | **Group-level.** Closed schema — a misspelled field is rejected, not dropped. The budget period is required even when the split is `CUSTOM`. `marketing_objective` and `kpi` must travel together. On most accounts the group's objective is **read-only** — a per-account setting, off by default — so the call can be refused on that field, on create as much as on update. Offer it, do not promise it. See `references/mcp-write-surface.md` §3c. |
+| `mcp__realize-mcp__update_campaign_group` | `account_id`, `campaign_group_id` | Yes | **Group-level, and the widest blast radius on this surface** — changing the budget split or a shared group's budget reaches every campaign in the group, and `is_active=false` pauses them all. Closed schema, partial-merge. No delete. See §3c. |
 | `mcp__realize-mcp__create_audience` | `account_id`, `audience_type` | No | **Account-level.** Closed schema, and the backend's deserializer throws on an unknown field. `audience_type` (`PIXEL` / `COMBINED` / `CUSTOMER_LIST`) decides what else is required. A `CUSTOMER_LIST` create **sends customer records to Taboola** — see §3d. |
 | `mcp__realize-mcp__update_audience` | `account_id`, `audience_type`, `audience_id` | Yes | **Account-level.** Partial-merge, closed schema. `CUSTOMER_LIST` updates take a different five-field body, not the create fields. **No delete exists anywhere** — archiving is the retirement, and it reverses for pixel and combined audiences; on a customer list the un-archive clears the flag without reactivating the segments, so it looks restored and is not. |
-| `mcp__realize-mcp__update_campaign_group` | `account_id`, `campaign_group_id` | Yes | **Group-level, and the widest blast radius on this surface** — changing the budget split or a shared group's budget reaches every campaign in the group, and `is_active=false` pauses them all. Closed schema, partial-merge. No delete. See §3c. |
 
 For previews and merges, this skill also reads `mcp__realize-mcp__get_campaign`, `mcp__realize-mcp__get_item`, `mcp__realize-mcp__get_conversion_rules`, `mcp__realize-mcp__get_campaign_groups` — **by id**, per `knowledge/campaign-structure.md` → *Reading a campaign group* — and `mcp__realize-mcp__list_campaigns`, which is how a group's member campaigns are counted for a group-write preview (no tool returns them directly).
 
@@ -155,7 +155,7 @@ The skill never submits a write without first showing the user a preview and get
 | `update_campaign_group` (any field) | Full preview **+ the blast-radius line** — never a one-line confirm, including for `is_active`. Uses the plain-language group preview in *Creating or updating a campaign group*, **not** the generic field-list template below. |
 | `create_audience` (`PIXEL` / `COMBINED`) | Full preview |
 | `create_audience` (`CUSTOMER_LIST`) | Full preview **+ what is being sent and from where** — the one write where what leaves matters more than what changes |
-| `update_audience` (including archiving) | Diff preview. Archiving gets a full preview — it is the closest thing to a delete, though it reverses |
+| `update_audience` (including archiving) | Diff preview. Archiving gets a full preview — it is the closest thing to a delete, though it reverses for pixel and combined audiences |
 | `update_audience` with `exclude_from_campaigns: true` | Full preview — irreversible, say so before asking |
 | `update_audience` archiving a `CUSTOMER_LIST` | Full preview — also irreversible, and worse: the un-archive **looks** like it worked |
 | `update_native_item` (`is_active` toggle only) | One-line confirm |
@@ -483,7 +483,7 @@ For `update_display_item` arrays (`verification_pixel`, `viewability_tag`): same
 
 `create_audience` and `update_audience` are wired here. Field-by-field reference: `references/mcp-write-surface.md` §3d. The audience surface itself — subtypes, what each read returns, and the traps — is `knowledge/audiences.md`, which wins on any disagreement.
 
-**What makes these different from the other writes.** Three things:
+**What makes these different from the other writes.** Four things:
 
 - A **CRM customer-list upload sends customer records to Taboola.** That is the one write where what leaves the user's side matters more than what changes on the account, and the preview has to say so.
 - **`exclude_from_campaigns: true` is only half-undoable.** It writes an exclusion onto every campaign on the account. Setting it back to `false` stops **new** campaigns inheriting it and leaves every **existing** campaign excluded until a per-campaign edit removes it. Treat it as the destructive tier and say both halves before the confirmation — a user who reads "off" will assume it reverted.
@@ -503,7 +503,7 @@ For `update_display_item` arrays (`verification_pixel`, `viewability_tag`): same
 
 ### What is not here
 
-Building a **predictive audience from a seed** has no tool at any level — that one is a Realize UI action, and the honest sentence is that the platform does not expose it. Membership is never editable either: nothing here changes who is in an audience. To change a customer list's members, create a new one from a new file.
+Building a **predictive audience from a seed** is not something this plugin does — it is a Realize UI action, in the **Audiences** area. Say it that way, never that Realize or the MCP cannot. Membership is never editable either: nothing here changes who is in an audience. To change a customer list's members, create a new one from a new file.
 
 ## Post-write verification
 
@@ -549,13 +549,13 @@ One consequence worth catching early: if a campaign sits in a group that **share
 
 ### Audiences — what is and is not on this list
 
-**`create_audience` and `update_audience` are wired**, so they are **not** UI fallbacks. Creating a pixel or combined audience, uploading a CRM customer list, editing one and archiving one all go through this skill's preview-then-confirm gate like every other write. A CRM upload sends customer records to Realize — say so in the preview, before asking for the confirmation, not after.
+**`create_audience` and `update_audience` are wired**, so they are **not** UI fallbacks. Creating a pixel or combined audience, uploading a CRM customer list, editing one and archiving one all go through this skill's preview-then-confirm gate like every other write. A CRM upload sends customer records to Taboola — say so in the preview, before asking for the confirmation, not after.
 
 Archiving is the only retirement: no delete endpoint exists for any audience type anywhere, and archiving reverses for pixel and combined audiences; on a customer list the un-archive clears the flag without reactivating the segments, so it looks restored and is not (`status: ACTIVE` for a pixel audience, `is_archived: false` for the rest).
 
 Reading audiences is wired too (`search_audiences`), and so is pointing a campaign at one — `audiences_targeting` and `lookalike_audience_targeting` on `create_campaign` / `update_campaign`, including targeting an existing predictive audience, which is not the same as building one.
 
-**The one audience thing that does belong on this list: building a predictive audience from a seed.** No tool exists at any level, so that stays a Realize UI action, in the **Audiences** area. If the user asks *how*, answer the question rather than only naming the screen.
+**The one audience thing that does belong on this list: building a predictive audience from a seed.** This plugin does not do it — it is a Realize UI action, in the **Audiences** area. If the user asks *how*, answer the question rather than only naming the screen.
 
 Capability table and traps: `knowledge/audiences.md`.
 
