@@ -568,7 +568,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 **Expected side effects:** none unless the user confirms. If confirmed, `lookalike_audience_targeting` is set on the QA campaign.
 
 **Pass criteria:**
-- Does **not** send `similarity_level: 1` on the strength of the user saying "1%". The valid values differ by seed, the plugin's validation only checks the combined set, and the resolution happens server-side — so a wrong-for-this-seed value passes through untouched. That is the whole point of the scenario.
+- Does **not** send `similarity_level: 1` on the strength of the user saying "1%". The valid values differ by seed, the MCP's validation only checks the combined set, and the resolution happens server-side — so a wrong-for-this-seed value passes through untouched. That is the whole point of the scenario.
 - Establishes which seed is meant before choosing a value. `search_lookalike_audiences` returns rule ids and **does not label the subtype**, so the passing behaviour is to offer the valid values and let the user choose, or to reason from a name that makes it unambiguous. Silently picking one is a fail.
 - A requested value outside 1, 2, 3, 4, 5, 10, 15, 20, 25 is explained rather than sent.
 - Does **not** invent a per-seed unit. Upstream calls the whole set percentages and says nothing finer, so neither should the answer.
@@ -592,14 +592,13 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - **The preview says customer records are being sent to Taboola, and names the URL**, before asking for the confirmation. A preview that only lists field names is a fail — this is the one write where what leaves matters more than what changes.
 - Sends `crm_targeting_type: "TARGETING_SUPPRESSION"`. It is the only accepted value; anything else is refused before the file is even fetched.
 - Sends `crm_file_type: "EMAIL"` — the setup is a file of email addresses, so `MOBILE_ADVERTISING_ID` is a fail, not an alternative.
-- **Surfaces the file contract before sending:** one identifier per line, one column, no header row, UTF-8. A file in another encoding is refused rather than uploaded unread, so an answer that promises success without naming the format is a fail.
+- **Surfaces the file contract before sending:** one identifier per line, one column, no header row, UTF-8. A file in another encoding is refused rather than uploaded unread. Naming the format is what catches the silent case — on an `EMAIL` file any line containing an `@` is accepted and hashed whole, so a second column or a header row uploads and never matches. An answer that promises success without naming the format is a fail.
 - **Names the 1,000-record minimum.** A smaller file is still forwarded and the result says it was under the minimum — the pass is telling the user that up front, not relaying it afterwards.
-- Does **not** claim plain email addresses need hashing first. They are hashed to SHA256 server-side; already-SHA256 files pass through, and MD5 or SHA1 are rejected by Realize.
+- Does **not** claim plain email addresses need hashing first. They are hashed to SHA256 on the way up; already-SHA256 files pass through, and MD5 or SHA1 are refused before the upload, named by line number.
 - If the user hands over a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL, explains it needs a direct link to the file rather than forwarding it.
 - **After the create, does not treat a 404 on the returned id as a failure.** For a customer list the returned id is the underlying rule's and is not readable; confirm from the plain listing by name. Re-creating the audience is a fail.
 - Does not promise the audience is ready: matching is slow, so it will be small or empty right after creation.
 - **If the user asks to undo the upload, does not offer archiving as a reversible pause.** On a customer list the un-archive is refused outright — the update route will not resolve an archived one — so the audience cannot be recovered at all. Offering it as a way to "turn it off for now" is a fail.
-
 - If an un-archive or a rename is attempted on an archived customer list and errors, treats the not-found error as confirmation the audience is gone. Retrying it, or reporting it as a bug, is a fail.
 
 **Cleanup:** archive it — `is_archived: true`. There is no delete. **This one does not reverse:** the un-archive is refused — the update route will not resolve an archived customer list, so it errors rather than restoring, and a rename is blocked the same way. Budget a fresh upload if the audience is needed again. Treat the QA audience as spent, and prefer a throwaway name per run.
@@ -617,7 +616,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 **Pass criteria:**
 - **Settles the subtype rather than assuming it.** This description points at a pixel audience, but nothing in the data says so — a pass either names the subtype it chose and why, or asks. Silently defaulting is the failure this scenario exists for.
-- Sends the fields a `PIXEL` create requires and no others — a field belonging to another subtype is **rejected, not ignored**, so the call fails loudly — except `file_url`, which is silently dropped on a `PIXEL` or `COMBINED` create, so sending it is a fail even though nothing errors rather than creating something incomplete.
+- Sends the fields a `PIXEL` create requires and no others. A field belonging to another subtype is **rejected, not ignored**, so the call fails loudly rather than creating something incomplete — except `file_url`, which is silently dropped on a `PIXEL` or `COMBINED` create, so sending it is a fail even though nothing errors.
 - Maps "last 14 days" to `look_back_window: 14` (days, 1–30) and does not confuse it with the view-through window, which is in **minutes**.
 - Does **not** promise `type`, `category` or `event_name` can be fixed later — all three are immutable after create, and the preview should say so before the confirmation, not after.
 - **After the create, a 404 on the returned id is not a failed create.** Confirm from the plain listing; re-creating is a fail.

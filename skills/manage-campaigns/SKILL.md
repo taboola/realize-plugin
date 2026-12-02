@@ -488,7 +488,7 @@ For `update_display_item` arrays (`verification_pixel`, `viewability_tag`): same
 - A **CRM customer-list upload sends customer records to Taboola.** That is the one write where what leaves the user's side matters more than what changes on the account, and the preview has to say so.
 - **`exclude_from_campaigns: true` is only half-undoable.** It writes an exclusion onto every campaign on the account. Setting it back to `false` stops **new** campaigns inheriting it and leaves every **existing** campaign excluded until a per-campaign edit removes it. Treat it as the destructive tier and say both halves before the confirmation — a user who reads "off" will assume it reverted.
 - **Nothing here is deletable.** No audience type has a delete endpoint at any level. Archiving — `status: "ARCHIVED"` for a pixel audience, `is_archived: true` for the rest — is the retirement. It **reverses for pixel and combined audiences**; on a customer list it does not, and the un-archive is refused outright — the update route will not resolve an archived customer list, so it errors instead of restoring.
-- **A successful create can read back as missing.** A new audience is often not readable by its own id for a while, and for a `CUSTOMER_LIST` the returned id is the underlying rule's and is not readable at all. A 404 after a create does **not** mean the create failed.
+- **A successful create can read back as missing.** A new audience is often not readable by its own id **at all** — not known to recover on its own, so never tell the user to retry later — and for a `CUSTOMER_LIST` the returned id is the underlying rule's and never reads. A 404 after a create does **not** mean the create failed.
 
 ### Workflow
 
