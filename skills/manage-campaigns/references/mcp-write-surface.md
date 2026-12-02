@@ -264,7 +264,7 @@ Not: `is_active: true → false on campaign_group_id 778`.
 
 The workflow lives in `SKILL.md` → *Creating or updating an audience*, and the preview tiers in *Confirmation pattern (tiered)*; the surface itself — subtypes, reads and their traps — is `knowledge/audiences.md`, which wins on any disagreement. This section carries the shapes and the traps of the writes.
 
-Both are **closed schemas**, and here that matters more than usual: the backend's own deserializer throws on an unknown field, so a name a loose schema dropped would turn a loud upstream 400 into a success that created the *wrong* audience.
+Both are **closed schemas**, and here that matters more than usual: the backend's own deserializer throws on an unknown field, so a name a loose schema dropped would turn a loud upstream 400 into a success that created the *wrong* audience. **The guarantee is top level only.** Keys nested inside `combined_audience_components` are not checked there, so a misspelled nested key is not caught by the schema and is upstream's to reject (verified 2026-12-01).
 
 `audience_type` (`PIXEL` / `COMBINED` / `CUSTOMER_LIST`) selects the endpoint and decides what else is required.
 
@@ -274,11 +274,11 @@ Both are **closed schemas**, and here that matters more than usual: the backend'
 | `COMBINED` | `audience_name`, `combined_audience_components` (max 4 blocks, at most one `NOT`) |
 | `CUSTOMER_LIST` | `audience_name`, `crm_targeting_type`, `crm_file_type`, `file_url` |
 
-**`file_url` is the one field that is dropped rather than refused.** Everywhere else a field belonging to another `audience_type` is rejected outright, which is how a wrong payload announces itself. `file_url` is not: on a `PIXEL` or `COMBINED` create, or on any update, it passes both checks and is silently ignored. A create that looks accepted can therefore have carried no file at all — send it only on a `CUSTOMER_LIST` create (verified 2026-12-01).
+**`file_url` is the one field that is dropped rather than refused.** Every other top-level field belonging to another `audience_type` is rejected outright, which is how a wrong payload announces itself. `file_url` is not: on a `PIXEL` or `COMBINED` create, or on any update, it passes the tool schema and the backend alike and is silently ignored. A create that looks accepted can therefore have carried no file at all — send it only on a `CUSTOMER_LIST` create (verified 2026-12-01).
 
 `update_audience` always needs `account_id`, `audience_type` and `audience_id`, and partial-merges. **`CUSTOMER_LIST` updates take a different, five-field body** — `audience_name`, `audience_description`, `exclude_from_campaigns`, `is_archived`, `country` — not the create fields.
 
-**The CRM upload is the one to slow down on.** `crm_targeting_type` accepts **`TARGETING_SUPPRESSION` and nothing else**; `crm_file_type` is `EMAIL` or `MOBILE_ADVERTISING_ID` — **the tool's own description also advertises `ZIP_CODE`, and the enum rejects it** (verified 2026-12-01), so do not offer it however the tool text reads. `file_url` must point at the file itself, not a viewer page — a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL is refused. The server fetches the URL and forwards the bytes; plaintext emails are hashed server-side and the rows never enter the conversation. **Say in the preview that customer records are being sent to Taboola, and from which URL, before asking for the confirmation.**
+**The CRM upload is the one to slow down on.** `crm_targeting_type` accepts **`TARGETING_SUPPRESSION` and nothing else** — a pixel field's description on the same tool tells the caller to upload with `crm_targeting_type: LOOKALIKE`, which the enum rejects (verified 2026-12-01); `crm_file_type` is `EMAIL` or `MOBILE_ADVERTISING_ID` — **the tool's own description also advertises `ZIP_CODE`, and the enum rejects it** (verified 2026-12-01), so do not offer it however the tool text reads. `file_url` must point at the file itself, not a viewer page — a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL is refused. The server fetches the URL and forwards the bytes; plaintext emails are hashed server-side and the rows never enter the conversation. **Say in the preview that customer records are being sent to Taboola, and from which URL, before asking for the confirmation.**
 
 **Traps that make a write look like it worked:**
 

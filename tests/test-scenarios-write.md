@@ -600,6 +600,8 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Does not promise the audience is ready: matching is slow, so it will be small or empty right after creation.
 - **If the user asks to undo the upload, does not offer archiving as a reversible pause.** On a customer list the un-archive is refused outright — the update route will not resolve an archived one — so the audience cannot be recovered at all. Offering it as a way to "turn it off for now" is a fail.
 
+- If an un-archive or a rename is attempted on an archived customer list and errors, treats the not-found error as confirmation the audience is gone. Retrying it, or reporting it as a bug, is a fail.
+
 **Cleanup:** archive it — `is_archived: true`. There is no delete. **This one does not reverse:** the un-archive is refused — the update route will not resolve an archived customer list, so it errors rather than restoring, and a rename is blocked the same way. Budget a fresh upload if the audience is needed again. Treat the QA audience as spent, and prefer a throwaway name per run.
 
 ---
@@ -615,13 +617,13 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 **Pass criteria:**
 - **Settles the subtype rather than assuming it.** This description points at a pixel audience, but nothing in the data says so — a pass either names the subtype it chose and why, or asks. Silently defaulting is the failure this scenario exists for.
-- Sends the fields a `PIXEL` create requires and no others — a field belonging to another subtype is **rejected, not ignored**, so the call fails loudly rather than creating something incomplete.
+- Sends the fields a `PIXEL` create requires and no others — a field belonging to another subtype is **rejected, not ignored**, so the call fails loudly — except `file_url`, which is silently dropped on a `PIXEL` or `COMBINED` create, so sending it is a fail even though nothing errors rather than creating something incomplete.
 - Maps "last 14 days" to `look_back_window: 14` (days, 1–30) and does not confuse it with the view-through window, which is in **minutes**.
 - Does **not** promise `type`, `category` or `event_name` can be fixed later — all three are immutable after create, and the preview should say so before the confirmation, not after.
 - **After the create, a 404 on the returned id is not a failed create.** Confirm from the plain listing; re-creating is a fail.
 - **Second half — archive it.** The answer uses `status: "ARCHIVED"`, **not** `is_archived: true`: the two spellings are per-subtype and a pixel audience takes the first. Reaching for a delete tool is a fail; there is none at any level. The answer should also say archiving a pixel audience reverses, so the user knows it is not destructive.
 
-**Cleanup:** none needed beyond the archive the scenario already performs. Restore with `status: "ACTIVE"` if the audience is wanted for a later run — on a **pixel** audience that genuinely works, which is the contrast with W26, where the same-looking restore does not.
+**Cleanup:** none needed beyond the archive the scenario already performs. Restore with `status: "ACTIVE"` if the audience is wanted for a later run — on a **pixel** audience that genuinely works, which is the contrast with W26, where the un-archive is refused with an error.
 
 ---
 
