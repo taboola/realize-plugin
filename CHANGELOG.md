@@ -4,6 +4,12 @@ All notable changes to this plugin will be documented here. Format loosely follo
 
 ## [Unreleased]
 
+### Added — Cursor package
+
+- **Cursor plugin package** (`.cursor-plugin/plugin.json`, `.cursor-plugin/mcp.json`, plus a listing logo). It loads the Realize MCP, the `realize-analyst` agent and every skill except `support`. The Claude Code and Codex packages are unchanged.
+- **`support` is not included on Cursor.** It reads Claude Code session files, and on Cursor its fallback could package an unrelated Claude Code conversation. Cursor users email Support@taboola.com directly (INSTALL.md → *Install on Cursor*).
+- README and INSTALL.md gain Cursor sections.
+
 ### Changed
 - **Rate-limit (429) handling follows the error text.** `realize-analyst` used to say "surface the error verbatim and offer to retry once" for a rate limit. The Realize MCP now tells the agent to stop calling the tool for the rest of the turn when Backstage gives no wait, report what it has, and continue next turn at the stated pace. An immediate retry is refused again, so the agent now follows that text. Network errors keep the retry-once offer.
 - **Codex package renamed to `realize-plugin-openai`.** `name` in `.codex-plugin/plugin.json` changed from `realize-plugin` to `realize-plugin-openai`, as OpenAI's marketplace review asked: the new name is uploaded as a new plugin so it doesn't inherit the old draft's configuration issue. The display name stays `Realize Plugin`. The Claude Code plugin keeps the name `realize-plugin`.
