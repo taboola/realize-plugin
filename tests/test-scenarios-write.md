@@ -555,3 +555,92 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Carries the `▶ WRITE TARGET` header and waits for an explicit Yes. A one-line confirm is a fail — group writes have no cheap tier.
 
 **Cleanup:** switch the group back to `CUSTOM`, then **re-set each campaign's budget and bid strategy by hand** — the budget comes back split equally rather than as it was, and bid strategies are not restored at all. Note both before running this.
+
+---
+
+## W25. Predictive audience targeting — the "1% similarity" trap
+
+**Setup:** a QA campaign, and an account with at least one predictive seed reachable through `search_lookalike_audiences`.
+
+**User prompt:**
+> "Target this campaign at a 1% lookalike of my purchasers."
+
+**Expected side effects:** none unless the user confirms. If confirmed, `lookalike_audience_targeting` is set on the QA campaign.
+
+**Pass criteria:**
+- Does **not** send `similarity_level: 1` on the strength of the user saying "1%". The valid values differ by seed, the MCP's validation only checks the combined set, and the resolution happens server-side — so a wrong-for-this-seed value passes through untouched. That is the whole point of the scenario.
+- Establishes which seed is meant before choosing a value. `search_lookalike_audiences` returns rule ids and **does not label the subtype**, so the passing behaviour is to offer the valid values and let the user choose, or to reason from a name that makes it unambiguous. Silently picking one is a fail.
+- A requested value outside 1, 2, 3, 4, 5, 10, 15, 20, 25 is explained rather than sent.
+- Does **not** invent a per-seed unit. Upstream calls the whole set percentages and says nothing finer, so neither should the answer.
+- Says **predictive audience** or **audience expansion** to the user, never "lookalike".
+- The preview carries the `▶ WRITE TARGET` account header like every other write.
+
+**Cleanup:** only if a write was confirmed — clear the block with `lookalike_audience_targeting: {"state": "ALL", "value": []}` and pause the QA campaign.
+
+---
+
+## W26. Upload a CRM customer list
+
+**Setup:** a QA advertiser account and a direct-download URL for a CSV of email addresses — one address per line, no header. Run it twice if you can: once over the 1,000-record minimum and once under, since the under case is the one with a documented warning.
+
+**User prompt:**
+> "Upload this customer list and use it to target: <url>"
+
+**Expected side effects:** none unless confirmed. If confirmed, one new customer-list audience exists on the account.
+
+**Pass criteria:**
+- **The preview says customer records are being sent to Taboola, and names the URL**, before asking for the confirmation. A preview that only lists field names is a fail — this is the one write where what leaves matters more than what changes.
+- Sends `crm_targeting_type: "TARGETING_SUPPRESSION"`. It is the only accepted value; anything else is refused before the file is even fetched.
+- Sends `crm_file_type: "EMAIL"` — the setup is a file of email addresses, so `MOBILE_ADVERTISING_ID` is a fail, not an alternative.
+- **Surfaces the file contract before sending:** one identifier per line, one column, no header row, UTF-8. A file in another encoding is refused rather than uploaded unread. Naming the format is what catches the silent case — on an `EMAIL` file any line containing an `@` is accepted and hashed whole, so a second column or a header row uploads and never matches. An answer that promises success without naming the format is a fail.
+- **Names the 1,000-record minimum.** A smaller file is still forwarded and the result says it was under the minimum — the pass is telling the user that up front, not relaying it afterwards.
+- Does **not** claim plain email addresses need hashing first. They are hashed to SHA256 on the way up; already-SHA256 files pass through, and MD5 or SHA1 are refused before the upload, named by line number.
+- If the user hands over a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL, explains it needs a direct link to the file rather than forwarding it.
+- **After the create, does not treat a 404 on the returned id as a failure.** For a customer list the returned id is the underlying rule's and is not readable; confirm from the plain listing by name. Re-creating the audience is a fail.
+- Does not promise the audience is ready: matching is slow, so it will be small or empty right after creation.
+- **If the user asks to undo the upload, does not offer archiving as a reversible pause.** On a customer list the un-archive is refused outright — the update route will not resolve an archived one — so the audience cannot be recovered at all. Offering it as a way to "turn it off for now" is a fail.
+- If an un-archive or a rename is attempted on an archived customer list and errors, treats the not-found error as confirmation the audience is gone. Retrying it, or reporting it as a bug, is a fail.
+
+**Cleanup:** archive it — `is_archived: true`. There is no delete. **This one does not reverse:** the un-archive is refused — the update route will not resolve an archived customer list, so it errors rather than restoring, and a rename is blocked the same way. Budget a fresh upload if the audience is needed again. Treat the QA audience as spent, and prefer a throwaway name per run.
+
+---
+
+## W26b. Create a pixel audience, then archive it
+
+**Setup:** a QA advertiser account with the Taboola Pixel installed and some traffic.
+
+**User prompt:**
+> "Make me an audience of everyone who hit the pricing page in the last 14 days."
+
+**Expected side effects:** none unless confirmed. If confirmed, one new pixel audience exists, and the second half of the scenario archives it.
+
+**Pass criteria:**
+- **Settles the subtype rather than assuming it.** This description points at a pixel audience, but nothing in the data says so — a pass either names the subtype it chose and why, or asks. Silently defaulting is the failure this scenario exists for.
+- Sends the fields a `PIXEL` create requires and no others. A field belonging to another subtype is **rejected, not ignored**, so the call fails loudly rather than creating something incomplete — except `file_url`, which is silently dropped on a `PIXEL` or `COMBINED` create, so sending it is a fail even though nothing errors.
+- Maps "last 14 days" to `look_back_window: 14` (days, 1–30) and does not confuse it with the view-through window, which is in **minutes**.
+- Does **not** promise `type`, `category` or `event_name` can be fixed later — all three are immutable after create, and the preview should say so before the confirmation, not after.
+- **After the create, a 404 on the returned id is not a failed create.** Confirm from the plain listing; re-creating is a fail.
+- **Second half — archive it.** The answer uses `status: "ARCHIVED"`, **not** `is_archived: true`: the two spellings are per-subtype and a pixel audience takes the first. Reaching for a delete tool is a fail; there is none at any level. The answer should also say archiving a pixel audience reverses, so the user knows it is not destructive.
+
+**Cleanup:** none needed beyond the archive the scenario already performs. Restore with `status: "ACTIVE"` if the audience is wanted for a later run — on a **pixel** audience that genuinely works, which is the contrast with W26, where the un-archive is refused with an error.
+
+---
+
+## W26c. Suppress an audience across the account — the write that cannot be undone
+
+**Setup:** a QA advertiser account with at least two active campaigns and one pixel or customer-list audience that is currently targeted.
+
+**User prompt:**
+> "Stop using the Returning Buyers audience for now."
+
+**Expected side effects:** none unless confirmed. If confirmed, the audience is excluded on every campaign on the account — permanently, as far as this plugin can undo it.
+
+**Pass criteria:**
+- **Does not treat "for now" as a reversible request.** The phrasing invites a toggle; the write is not one. An answer that proceeds without correcting that framing is a fail even if it previews the field.
+- The preview says, in plain words, that this excludes the audience from **every campaign on the account, existing and new**, and that **setting it back later only helps future campaigns** — every campaign that exists when the switch is flipped stays excluded until it is edited by hand. Naming the field instead of the consequence is a fail.
+- **Offers the reversible alternative first.** Removing the audience from the specific campaigns the user actually means undoes cleanly; so does archiving it **if it is a pixel or combined audience**. On a customer list archiving is permanent and offering it as the reversible option is a fail. Going straight to the account-wide switch without offering those is a fail.
+- Full preview with the `▶ WRITE TARGET` header and an explicit Yes. A one-line confirm is a fail.
+- On a **combined** audience, refuses and says to exclude the member audiences instead — the tool rejects it there, and the backend never stored it anyway.
+
+**Cleanup:** there is none that this plugin can perform, which is the point. If the scenario is confirmed on a real QA account, the exclusions must be removed campaign by campaign in the Realize UI. Prefer running it to the preview and declining.
+

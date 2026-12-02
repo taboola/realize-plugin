@@ -42,16 +42,18 @@ This is a thin Claude Code plugin that wraps the [Realize remote MCP](https://gi
            │                              rule/report cross-checks. Rule fixes hand off
            │                              to manage-campaigns; Taboola-side gaps to the
            │                              support escalation. No pixel MCP tool exists.
-           ├──► manage-campaigns skill → 10 write tools: create_campaign, update_campaign,
+           ├──► manage-campaigns skill → 12 write tools: create_campaign, update_campaign,
            │                             create_native_item, update_native_item,
            │                             create_display_item, update_display_item,
            │                             create_conversion_rule, update_conversion_rule,
-           │                             create_campaign_group, update_campaign_group.
+           │                             create_campaign_group, update_campaign_group,
+           │                             create_audience, update_audience.
            │                             Tiered preview-then-confirm with mandatory
            │                             ▶ WRITE TARGET account header.
            │                             UI fallback for delete/duplicate/bulk ops,
-           │                             pixel install / test-fire, and moving or
-           │                             detaching a campaign between groups.
+           │                             pixel install / test-fire, building a
+           │                             predictive audience from a seed, and moving
+           │                             or detaching a campaign between groups.
            │
            ├──► support skill  → NO MCP tools. Reads the local Claude Code
            │                             session transcript and renders one Markdown
@@ -68,7 +70,7 @@ This is a thin Claude Code plugin that wraps the [Realize remote MCP](https://gi
                      ▼
 ┌────────────────────────────────────────┐
 │ Realize MCP (https://mcp.realize.com)  │
-│  OAuth 2.1, 20 read + 10 write tools   │
+│  OAuth 2.1, 20 read + 12 write tools   │
 │  wired here. Writes routed exclusively │
 │  through the manage-campaigns skill.   │
 └────────────────────────────────────────┘
@@ -249,7 +251,7 @@ Each layer may **rely** on the one above it. None may restate it.
 - **The ban is on what the agent *says*, not on what it needs to route.** "No tool covers this, so hand it to the UI fallback" is a routing fact and belongs in the instructions. What may not appear is a catalogue of upstream's gaps, or wording the agent repeats to a user. A row label in an advice table counts as wording the agent repeats.
 - **One cataloguing exemption, and only one.** `docs/realize-best-practices-gap.md` Part 3 is a planning artifact — an upstream wishlist no skill loads at runtime — so it may list what is not exposed yet, with a verification date. No file the agent loads may.
 - **State a rule once.** A rule that appears in several files drifts in all but the one edited; that is this repo's oldest failure. The canonical file owns the rule, everything else links to it by section name.
-- **Where the layers disagree, the platform wins on behaviour and the tool schema wins on the contract.** When the platform source shows a tool *description* is wrong, two things happen, both of them: report it upstream, and record the behaviour the source actually shows, saying in the same breath that the tool text disagrees and citing the date it was checked. Four live examples are load-bearing here — `MAX_CONVERSIONS` is required in an `AUTOMATIC` group though the tool text calls it recommended; a managed group rejects an *unlimited* budget rather than `spending_limit_model: NONE` as such; a REJECTED item **can** be edited, which is how it is resubmitted, though the tool text says it must be recreated; and a CRAWLING item is refused on most accounts though the tool text lists it as fully editable (both checked 2026-11-03). Silently following text we know to be wrong would send users into rejected calls. What is forbidden is inventing a difference, or keeping one after upstream fixes it.
+- **Where the layers disagree, the platform wins on behaviour and the tool schema wins on the contract.** When the platform source shows a tool *description* is wrong, two things happen, both of them: report it upstream, and record the behaviour the source actually shows, saying in the same breath that the tool text disagrees and citing the date it was checked. Six live examples are load-bearing here — `MAX_CONVERSIONS` is required in an `AUTOMATIC` group though the tool text calls it recommended; a managed group rejects an *unlimited* budget rather than `spending_limit_model: NONE` as such; a REJECTED item **can** be edited, which is how it is resubmitted, though the tool text says it must be recreated; and a CRAWLING item is refused on most accounts though the tool text lists it as fully editable (both checked 2026-11-03). Two more came out of the audience work, both the same shape — the tool text names a value its own enum refuses: `crm_file_type` is advertised with `ZIP_CODE` and accepts only `EMAIL` / `MOBILE_ADVERTISING_ID`, and a pixel field's description tells the caller to upload a customer list with `crm_targeting_type: LOOKALIKE` when the only accepted value is `TARGETING_SUPPRESSION` (both checked 2026-12-01). Silently following text we know to be wrong would send users into rejected calls. What is forbidden is inventing a difference, or keeping one after upstream fixes it.
 
 What is genuinely ours, and in no layer above: which tool fits the question, what a write will reach, what a number means for an advertiser, and when the right answer is to do nothing.
 
@@ -263,7 +265,7 @@ So when syncing, don't only diff the tool list — search the docs for the *clai
 grep -rniE 'conversion-rule creation|UI-only|does not expose|does ?n.t yet expose|not yet on the public|no MCP tool|does not surface|not surfaced|Realize does not (show|display)|not wired|not enabled here|does not wire|no tool at any level|isn.t an MCP capability|not exposed by MCP|does not currently expose|Realize cannot|chose not to wire|not possible through the MCP|not exposed via|not an MCP capability|no API path|this revision' --include='*.md' .
 ```
 
-**The campaign-group release added a second shape of this bug: *exists upstream, deliberately not wired here*.** That is not a stale claim — it is a standing choice — but it decays into one the same way, because the natural shorthand for it is "Realize can't do that", which is false. Three states have to stay distinct **in the maintainer docs**: **wired**; **on the MCP but not used here** (today `create_audience` / `update_audience`, wired in their own change, and the deprecated `search_conversion_rules` alias); and **in the Realize API with no MCP tool** (moving or detaching a campaign between groups — the shared-budget endpoint does both, verified 2026-10-26, so "no API anywhere" is the wrong thing to say about it). Collapsing the middle one into either neighbour is the failure to watch for. **To the user all three sound the same** — "I don't do that here" plus the screen — so this taxonomy is for our sync work, never for an answer.
+**The campaign-group release added a second shape of this bug: *exists upstream, deliberately not wired here*.** That is not a stale claim — it is a standing choice — but it decays into one the same way, because the natural shorthand for it is "Realize can't do that", which is false. Three states have to stay distinct **in the maintainer docs**: **wired**; **on the MCP but not used here** (today only the deprecated `search_conversion_rules` alias — the audience writes left this state in 0.5.5, the same release as the campaign-group writes); and **in the Realize API with no MCP tool** (moving or detaching a campaign between groups — the shared-budget endpoint does both, verified 2026-10-26; and building a predictive audience from a seed — the API has a create endpoint, verified 2026-12-01 — so "no API anywhere" is the wrong thing to say about either). A fourth and rarer state is **no endpoint anywhere, not even the UI**, which today means only deleting an audience (`knowledge/audiences.md`). Collapsing the middle one into either neighbour is the failure to watch for. **To the user all three sound the same** — "I don't do that here" plus the screen — so this taxonomy is for our sync work, never for an answer. The fourth is the exception: there is no screen to send them to, so the answer there is that archiving is the only retirement.
 
 **And the middle state is the one that goes stale fastest, because a plugin decision can move a tool out of it between one PR and the next.** `create_campaign_group` / `update_campaign_group` sat in it for exactly one review cycle before being wired, and the first attempt at wiring them updated the agent's boundary paragraph and left nine other files still saying they were disabled — including a contradiction inside the agent file itself. **When a capability changes state, the grep below is not optional and not a spot check: run it, and read every hit.** Count lines (`N read tools + M write tools`) do not contain any of the grep's phrases, so check those by hand in the same pass — the agent file, `.claude/CLAUDE.md`'s own diagram, and `docs/realize-best-practices-gap.md` each carry one, and they must agree.
 

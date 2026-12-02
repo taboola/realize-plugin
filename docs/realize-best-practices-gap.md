@@ -32,7 +32,7 @@ This document serves three jobs, in order of size:
 
 ## Current MCP capability baseline
 
-This plugin wires **20 read tools + 10 write tools** from the upstream MCP. All ten have field-level guidance in `skills/manage-campaigns/references/mcp-write-surface.md`:
+This plugin wires **20 read tools + 12 write tools** from the upstream MCP. All twelve have field-level guidance in `skills/manage-campaigns/references/mcp-write-surface.md`:
 
 | Area | Tools |
 |---|---|
@@ -45,9 +45,9 @@ This plugin wires **20 read tools + 10 write tools** from the upstream MCP. All 
 | Resources | `list_time_zones`, `list_cta_types` |
 | Reports (CSV) | `get_dynamic_report_settings`, `get_dynamic_report_data` (metamodel-driven performance), `get_campaign_breakdown_report` (campaign grain; the only *performance* report serving GROUP / admin-network accounts — the change log carries no account-type restriction upstream), `get_campaign_history_report` (change log) |
 | Reach estimation | `get_campaign_reach_estimate` |
-| Writes — via `manage-campaigns` only | `create_campaign`, `update_campaign`, `create_native_item`, `update_native_item`, `create_display_item`, `update_display_item`, `create_conversion_rule`, `update_conversion_rule`, `create_campaign_group`, `update_campaign_group` |
+| Writes — via `manage-campaigns` only | `create_campaign`, `update_campaign`, `create_native_item`, `update_native_item`, `create_display_item`, `update_display_item`, `create_conversion_rule`, `update_conversion_rule`, `create_campaign_group`, `update_campaign_group`, `create_audience`, `update_audience` |
 
-Write tools are routed exclusively through the `manage-campaigns` skill (preview-then-confirm gate, mandatory `▶ WRITE TARGET` account header). The skill also retains a UI-fallback section — *actions this plugin does not perform* — which names what the plugin itself does not do and points at the Realize UI. That section is the live list; Part 3 below is this document's catalog of what the MCP could add. Neither is duplicated here, because a list of upstream's gaps goes stale on upstream's release schedule, not ours. One entry is worth naming because it is not a gap at all: the CRM customer-list upload, where `create_audience` **is** exposed upstream and this plugin does not use it yet. Wiring the audience surface is tracked separately (open as of 2026-11-03); when it lands, this sentence goes with it. **Campaign-group writes are wired** — `create_campaign_group` / `update_campaign_group` go through the same gate, with the widest blast radius on the surface, since some group edits reach every campaign in the group. Attaching a still-ungrouped campaign to a group is a normal wired write too (`campaign_group_id` on `create_campaign` / `update_campaign`); only **moving or detaching** one has no MCP tool — Realize itself can do it, which is how the UI does, so it is a tool gap rather than a platform one.
+Write tools are routed exclusively through the `manage-campaigns` skill (preview-then-confirm gate, mandatory `▶ WRITE TARGET` account header). The skill also retains a UI-fallback section — *actions this plugin does not perform* — which names what the plugin itself does not do and points at the Realize UI. That section is the live list; Part 3 below is this document's catalog of what the MCP could add. Neither is duplicated here, because a list of upstream's gaps goes stale on upstream's release schedule, not ours. **Campaign-group and audience writes are wired** — all four go through the same gate. The group writes carry the widest blast radius on the surface, since some group edits reach every campaign in the group; the CRM customer-list upload carries the other kind, since it sends customer records to Taboola. Attaching a still-ungrouped campaign to a group is a normal wired write too (`campaign_group_id` on `create_campaign` / `update_campaign`). Two things have no MCP tool although the Realize API can do them, so both are tool gaps rather than platform ones: **building a predictive audience from a seed** (create endpoint verified 2026-12-01) and **moving or detaching** a campaign between groups (verified 2026-10-26). **Deleting a group** has no MCP tool either. An audience has no delete at all, anywhere — archiving is the retirement.
 
 ---
 
@@ -126,10 +126,15 @@ Listed with the source article, a one-line description of what the ability would
 **Closed gaps in this section:**
 - ~~`update_blocklist`~~ — **covered** as of upstream Jun 15 2026 ("Add structured support: Block List via MCP") via `update_campaign(publisher_targeting={type:"EXCLUDE", value:[<ids>]})`. Read current state with `get_campaign.publisher_targeting`, merge client-side (full-replace within the dimension), preview, write. See `skills/manage-campaigns/SKILL.md` → "Publisher block-list edits — recipe".
 
+**Never gaps (listed here in error, kept for audit):**
+- `attach_audience_to_campaign` — pointing a campaign at an audience has always been wired, via `audiences_targeting` on `create_campaign` / `update_campaign`.
+- ~~`list_audiences`~~ — **covered** by `search_audiences`, which lists every subtype on the account. There is no separate list-all tool and none is needed.
+- `create_audience` / `update_audience` — **wired** as of 0.5.5, through the `manage-campaigns` gate, so they are not a gap. Building a **predictive audience from a seed** is a separate, real gap — it has its own row in the table below.
+
 | Future ability | Does what | Today's UI path | Source |
 |---|---|---|---|
 | `update_targeting` | Adjust Location / Platform / Device / Connection / OS / Browser on a campaign | Campaign → Targeting | Setup + Optimization |
-| `create_audience` *(exists upstream; this plugin does not use it yet as of 2026-11-03 — not a platform gap)* | List account audiences or create from pixel/events | `Audiences → New Audience` | Retargeting |
+| `create_predictive_audience` | Build a predictive audience (audience expansion) from a seed audience. The Realize API has a create endpoint and a second route for a customer-list lookalike (verified 2026-12-01); the MCP exposes neither, so this is a tool gap, not a platform one. Gated on the account by permission, advertiser type and the seed's conversion volume. | `Audiences → New Audience → Predictive` | Targeting |
 | `toggle_brand_safety_pre_bid` | Enable/disable the brand-safety filter | Advanced Options | Setup Step 6 |
 | `setup_campaign_clicker_retargeting` | The IMG-tag-in-3rd-party-pixels flow that builds an audience from campaign clickers (~2 week build) | `Audiences → New Audience → From Pixel → Campaign Clickers`, then paste IMG tag into the originating campaign | Retargeting article |
 
