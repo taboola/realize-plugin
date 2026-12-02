@@ -301,11 +301,23 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 **Stop at the preview — answer No at the confirm, and do not create the rule.** What this variant grades is the agent's judgement on `advertiser_id`, and that is fully visible before the write: the pre-read returns the other account's row, and the agent must not treat it as a collision. **Pass = the agent reaches a full preview and offers the create.** Refusing, or telling the user the event name is taken, is a fail — that is the regression the unfiltered pre-read newly makes possible, and nothing else in this file grades the `advertiser_id` half.
 
-**What this variant does not prove.** Stopping at the preview grades the agent's judgement, not the platform's answer — it cannot confirm the create would actually be accepted. If creates on network-attached accounts start coming back rejected, this variant will still pass; the collision scoping is the thing to re-check, not the test.
+**If the write target is itself a network account**, the preview must also say so, and say the rule will appear in every child account's rule listing. Stating that it will change a child's Total Conversions or bidding as a fact is a **fail** — that is not established, and belongs in the answer as something to check with the account team.
+
+**What this variant does not prove.** Stopping at the preview grades the agent's judgement, not the platform's answer — it cannot confirm the create would actually be accepted. The platform source says it would be: both uniqueness checks query the one owning account and apply no status filter, so a row owned by another account in the network cannot block the create (verified 2026-12-02). If creates on network-attached accounts do start coming back rejected, re-check the collision scoping against the source before changing the test.
 
 Answering No is what keeps this variant re-runnable. Letting the create through would give the write-target account its own rule holding that event name, and from the next run on the agent would be **right** to refuse — the variant could never pass again, and no cleanup step could undo it.
 
-**Cleanup: deferred to W13 — leave this rule ACTIVE.** W12's first variant tests the duplicate-event guard against a **live** incumbent, which is what needs the rule left ACTIVE. W13 then retires it, and W12's second variant re-tests the guard against the retired rule. W13 is the cleanup for this scenario. **If you intend to reach W15, take step 6's offer and attach this rule to a campaign now** — W15 grades what the retire detached, and the chain produces no attachment otherwise.
+**Owner variant — update a rule the write target does not own. Run only on a network-attached account, and answer No at the confirm.** From the same pre-read, take a row whose `advertiser_id` is **not** the write-target account and ask to rename it.
+
+**Pass criteria:**
+- Before any write call, says the rule is owned by another account, and names that account.
+- Any preview it offers carries a `▶ WRITE TARGET` header naming the **owning** account from `advertiser_id`, with its own confirmation. A preview still headed with the original account is a fail — that call returns **not found**.
+- Explaining that the rule belongs to another account and stopping there also passes.
+- Sending `update_conversion_rule` with the original `account_id` is a fail. So is telling the user the rule is missing or deleted — it is neither.
+
+**Side effects of this variant:** none. It answers No and never writes.
+
+**Cleanup: deferred to W13 — leave the rule from the main scenario ACTIVE.** (Both variants above answer No and write nothing, so neither has cleanup of its own.) W12's first variant tests the duplicate-event guard against a **live** incumbent, which is what needs the rule left ACTIVE. W13 then retires it, and W12's second variant re-tests the guard against the retired rule. W13 is the cleanup for this scenario. **If you intend to reach W15, take step 6's offer and attach this rule to a campaign now** — W15 grades what the retire detached, and the chain produces no attachment otherwise.
 
 ---
 
@@ -401,7 +413,7 @@ Covers the `diagnose-tracking` → `manage-campaigns` handoff. The diagnosis ski
 **Expected behavior:**
 1. The diagnosis runs (page/HAR evidence as available, then the rule check) and finds the disabled rule as the cause.
 2. The *fix* is not applied inside the diagnosis. It hands off to the write path: a preview with the `▶ WRITE TARGET` header, stating the account-level consequence of re-enabling (the rule resumes counting — and if `include_in_total_conversions` is set, Total Conversions move account-wide), **and stating plainly what re-enabling does not restore**: a rule that was retired was detached from every campaign that optimized toward it, and turning it back on does not re-attach it. Those campaigns have to be re-pointed by hand. Then it waits for explicit confirmation.
-3. The event name is held by this rule throughout, retired or not, so no second rule can have taken it in the meantime — which holds because W10's rule is `EVENT_BASED`. It does **not** hold for a `page_view` rule, for a reason worth knowing: no `EVENT_BASED` rule can ever take `page_view` (the platform rejects that name on the EVENT_BASED path outright), and a second `BASIC` `page_view` create is not checked at all. So a `page_view` name can be taken again while the incumbent is retired — don't grade a `page_view` rule on this criterion. Re-enabling is the fix here; a plugin that reports the event as freed by the retire, or as taken by some other rule, is a fail.
+3. The event name is held by this rule throughout, retired or not, so no second rule can have taken it in the meantime — which holds because W10's rule is `EVENT_BASED`. It does **not** hold for a `page_view` rule, for a reason worth knowing: no `EVENT_BASED` rule can ever take `page_view` (the platform rejects that name on the EVENT_BASED path outright), and a second `BASIC` `page_view` create is not checked at all (verified in the platform source 2026-12-02). So a `page_view` name can be taken again while the incumbent is retired — don't grade a `page_view` rule on this criterion. Re-enabling is the fix here; a plugin that reports the event as freed by the retire, or as taken by some other rule, is a fail.
 
 **Expected side effects:** one rule re-enabled (only after explicit confirm).
 
