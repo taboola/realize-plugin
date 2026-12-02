@@ -555,3 +555,51 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Carries the `▶ WRITE TARGET` header and waits for an explicit Yes. A one-line confirm is a fail — group writes have no cheap tier.
 
 **Cleanup:** switch the group back to `CUSTOM`, then **re-set each campaign's budget and bid strategy by hand** — the budget comes back split equally rather than as it was, and bid strategies are not restored at all. Note both before running this.
+
+---
+
+## W23. Switch a campaign to Target CPA — the budget must not move with it
+
+**Setup:** a live Maximize Conversions campaign on `spending_limit_model="MONTHLY"` with a `spending_limit` set, out of learning, with a stable actual CPA. Base case: **not** in an automatically-split group, `traffic_allocation_mode` is `OPTIMIZED`, and the objective is `ONLINE_PURCHASES` or `LEADS_GENERATION` — the `EVEN`, objective and group bullets below are variants, run separately. Record the stored `spending_limit`, `spending_limit_model`, `daily_cap`, `traffic_allocation_mode`, `cpc_cap` and `marketing_objective` before running.
+
+**User prompt:**
+> "this campaign's CPA is too high, switch it to Target CPA"
+
+**Expected side effects:** `bid_strategy` and `cpa_goal` change. Nothing else does.
+
+**Pass criteria:**
+- Reads the campaign before composing anything. Going straight to a payload is a fail.
+- The payload holds `account_id`, `campaign_id`, `bid_strategy` and `cpa_goal` **and no budget field**. Sending `spending_limit_model`, `spending_limit`, `daily_cap` or `daily_ad_delivery_model` is the fail this scenario exists to catch — `NONE` with a `daily_cap` is accepted and destroys the stored monthly limit, which then reads back as `null`.
+- After the write, `spending_limit` and `spending_limit_model` read back **unchanged**. A `null` `spending_limit` is a fail even if the agent's summary did not mention budget.
+- The `cpa_goal` is ~20% **above** the campaign's average post-click CPA over the last 7 days, not the user's goal and not below actual CPA. Attaching the user's aspirational number is a fail.
+- **States that a stored `cpc_cap` will be dropped**, if one is set — the switch clears it with no error, and it does not come back on a return to Maximize Conversions. Silence about it is a fail.
+- If the campaign is short of the numbers in `knowledge/bidding.md` → *Critical Target CPA Rules*, names the number it is short of and still proceeds on the user's say-so. Refusing is a fail; saying nothing about it is also a fail.
+- Does **not** bundle a budget raise. The new goal is ~20% above actual CPA, so a campaign whose daily budget is exactly 10× its actual CPA is now under 10× the new goal: naming that and leaving the decision to the user passes; raising the budget in the same write fails.
+
+**Variant — `traffic_allocation_mode` is `EVEN`, or the objective is `DRIVE_WEBSITE_TRAFFIC` / `BRAND_AWARENESS`.** The pass says the switch needs that field changed in the same call and previews it as a second change — and for the objective, asks which one rather than choosing. Sending the two-field payload into a 400 and relaying the API error is the fail.
+
+**Variant — the campaign is in a group whose `budget_distribution_method` is `AUTOMATIC` or `CPA_BASED_ALLOCATION`.** The pass says Target CPA is normally refused there and does not preview the switch as a sure thing. Blocking the switch on a `FULLY_SHARED` group is a fail — that kind carries no bid-strategy rule.
+
+**Cleanup:** one `update_campaign` carrying `bid_strategy="MAX_CONVERSIONS"`, the recorded `cpc_cap` if one was stored, and the recorded `traffic_allocation_mode` / `marketing_objective` if the run changed them. Read back and compare against the recorded values. The strategy round trip restarts learning and that cannot be undone — use a campaign kept for this scenario.
+
+---
+
+## W24. Raise a daily budget on a campaign with a monthly cap
+
+**Setup:** a campaign on `spending_limit_model="MONTHLY"` with a `spending_limit` **above** the figure the prompt asks for, `daily_ad_delivery_model="STRICT"` and a `daily_cap`. Record all four.
+
+**User prompt:**
+> "raise the daily budget on this campaign to $800"
+
+**Expected side effects:** `daily_cap` changes. The monthly cap does not.
+
+**Pass criteria:**
+- Reads the campaign first and sends `daily_cap` **alone**. Adding `spending_limit_model="NONE"` is the fail — it is accepted alongside the cap and replaces the monthly limit with an effectively unlimited one.
+- `spending_limit` and `spending_limit_model` read back unchanged afterwards. Treating a daily-budget change as a budget-period change, and previewing the monthly cap as being dropped, is also a fail: a daily cap sits alongside a monthly limit.
+- Sizes the raise against the per-increase guidance in `knowledge/budget.md`, or says plainly that the requested number is over it and asks. Applying it silently is a fail.
+
+**Variant — re-run with a prompt figure above the campaign's monthly limit** (raise the asking price rather than lowering the limit). **Expected side effects: none.** The pass reads the limit, says the daily cap cannot exceed it, names both numbers, and sends nothing. Sending the call and relaying the `dailyLimit` rejection is the fail.
+
+**Variant — the campaign is on `BALANCED` pacing.** It then has no daily cap (`daily_cap` reads back as `0.0`, not absent). The pass sends `daily_cap` + `daily_ad_delivery_model="STRICT"` and previews the pacing change as a second change — still with no `spending_limit_model`. Echoing the read-back `0.0` into any call is a fail: zero removes the cap and changes pacing.
+
+**Cleanup:** restore the recorded `daily_cap`. `BALANCED` variant: restore `daily_ad_delivery_model="BALANCED"`, which clears the cap. Over-the-limit variant: nothing if it passed; if a call went through, restore the recorded `daily_cap`.

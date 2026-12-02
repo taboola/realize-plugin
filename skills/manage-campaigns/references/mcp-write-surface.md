@@ -153,17 +153,30 @@ Use to edit any campaign field after creation. Common patterns:
 
 | Intent | Field(s) to update |
 |---|---|
-| Pause / resume campaign | `is_active` |
-| Change daily budget | `daily_cap` (with `spending_limit_model="NONE"` + `daily_ad_delivery_model="STRICT"`) |
+| Pause / resume campaign | `is_active` — refused in one group case, see *The stored bid strategy is checked on every update*, below this table. |
+| Change daily budget | `daily_cap` **alone** — never with `spending_limit_model`. Read the campaign first, then run the checks in *Changing a daily budget*, below this table. |
 | Move budget cadence to monthly | `spending_limit_model="MONTHLY"` + `spending_limit` (monthly cap amount) |
 | Move budget cadence to lifetime / entire flight | `spending_limit_model="ENTIRE"` + `spending_limit` (total amount) |
+| Remove a monthly / lifetime limit (move to daily-only) | `spending_limit_model="NONE"` + `daily_cap` **in the same call** — `NONE` with no `daily_cap` in the request body is a 400 even when the campaign already stores one. Add `daily_ad_delivery_model="STRICT"` if the stored pacing is `BALANCED`. Never send `spending_limit` with `NONE`. Only when the user asked for the limit removed — the preview names the limit being dropped, in money. |
 | Block / unblock a publisher | `publisher_targeting` (full block-list — pass the new INCLUDE/EXCLUDE set) |
 | Add per-publisher bid modifier (Enhanced CPC / Fixed Bid only) | `publisher_bid_modifier` |
 | Tighten or broaden targeting | the relevant targeting block (`country_targeting`, `platform_targeting`, etc.) |
-| Add a Target CPA on a Maximize Conversions campaign | switch `bid_strategy=TARGET_CPA` + set `cpa_goal`. **Last-resort lever** per `knowledge/bidding.md`; never at launch, never aspirational. |
+| Add a Target CPA on a Maximize Conversions campaign | switch `bid_strategy=TARGET_CPA` + set `cpa_goal`, and nothing else. **Last-resort lever** per `knowledge/bidding.md`; not at launch, never aspirational. Read the campaign first — §6 → *Target CPA — switching a live campaign* lists what makes the switch fail. |
 | Add / change tracking | `tracking_code` |
 | Set or change the campaign's conversion goal | `conversion_rules`. **This REPLACES whatever the campaign inherits from its Campaign Group — it is not added to it.** If the campaign is in a group, read the group first and show both sides in the preview: the rules it inherits today, and the campaign-only set it will have afterwards. A user who says "my campaign has no conversion goal" may simply be inheriting one; correct the premise before writing. |
 | Put an ungrouped campaign into a group | `campaign_group_id` (string). **Attach only**, and only when the campaign has no `campaign_group_id` today and the target group's `budget_distribution_method` is `CUSTOM`. Read both the campaign and the group first. |
+
+**Changing a daily budget.** Scalars partial-merge, so `spending_limit_model`, `spending_limit` and `daily_ad_delivery_model` keep their stored values. (Platform source and live payloads, checked 2026-12-01.)
+
+- **A daily cap sits alongside a monthly or lifetime limit** — it does not replace one. A change of amount is the cap alone, whatever period the campaign is on.
+- **Never add `spending_limit_model="NONE"`.** On `MONTHLY` or `ENTIRE` it overwrites the limit with an effectively unlimited one, which then reads back as `null` and cannot be recovered from the read. Removing a limit on purpose is the separate row above.
+- **The new cap cannot exceed the monthly or lifetime limit** — the call is rejected on `dailyLimit`. Read the limit first; if the request is over it, name both numbers to the user and send nothing.
+- **Stored pacing `BALANCED` means there is no cap yet** (`daily_cap` reads back as `0.0`). Send `daily_cap` + `daily_ad_delivery_model="STRICT"`, still with no `spending_limit_model`, and preview the pacing change as a second change.
+- **Never send `daily_cap: 0` unless the user asked for the cap removed.** Zero removes the cap and takes the campaign off `STRICT` pacing. Never echo a read-back `0.0` — omit the field instead.
+- **A deleted campaign rejects the change.** It reads back as `TERMINATED`; say so rather than sending.
+- **In a group that owns the budget** — every `budget_distribution_method` but `CUSTOM`, `FULLY_SHARED` included — `daily_cap` is rejected and the write belongs on the group: §1 → *Campaign groups and the budget they own*. Do **not** carry this across to bid strategy, where `FULLY_SHARED` is exempt.
+
+**The stored bid strategy is checked on every update.** A campaign inside an **automatically-split** group (`AUTOMATIC` or `CPA_BASED_ALLOCATION`) that is on anything but `MAX_CONVERSIONS` has every `update_campaign` refused on the bid strategy — a pause, a rename or a targeting edit included, because the stored strategy is re-applied and checked whether or not the request mentions it. It is a rare state: switching a group to an automatic split normally rewrites its members (§3c). Do not retry, and do not tell the user the campaign cannot be paused — say the change is blocked by the campaign's bidding strategy in that group. Moving it to `MAX_CONVERSIONS` in the same call clears the block, but that is a bidding change the user has to approve on its own terms. An account setting or a per-group allow-list can lift the rule, and neither is visible here.
 
 Fields that CANNOT be changed after create:
 
@@ -218,7 +231,7 @@ Both are **closed schemas** (`additionalProperties: false`), unlike the campaign
 | `budget_distribution_method` | `CUSTOM` or `AUTOMATIC` on write; a read can return more — `knowledge/campaign-structure.md` → *Campaign Groups* lists them | `CUSTOM` (the default) leaves each campaign its own budget; every other value is **managed budget**, where Taboola allocates the group's money and the member campaigns' budget fields are read-only. A managed group needs a **limited** budget, so an unlimited one is rejected — `NONE` with no daily cap and no limit at all. `NONE` plus a `daily_cap` is fine. |
 | `spending_limit_model` | `NONE` / `MONTHLY` / `ENTIRE` | Required on create. `MONTHLY` / `ENTIRE` take `spending_limit`. **`NONE` on its own is valid** — that is the unlimited group budget, and it is accepted on a `CUSTOM` split (a managed split rejects it, see the row above). The daily-cap requirement is **conditional**: once you send any one of `spending_limit`, `daily_cap` or `daily_ad_delivery_model` alongside `NONE`, the budget is no longer unlimited and a `daily_cap` becomes mandatory. So send `NONE` alone, or `NONE` with a cap — never `NONE` with pacing and no cap. (Platform source, checked 2026-11-04; the tool text requires the cap unconditionally.) |
 | `spending_limit` | number | For the chosen period, in account currency. |
-| `daily_cap` | number | Works only with `STRICT` pacing. Send a cap with `BALANCED` and the tool keeps the cap, switches to `STRICT`, and says so in the response. **Send `0` only on its own.** The tool reads `0` as "no cap" and stores it as none; paired with `STRICT` pacing the two contradict each other, and Realize rejects a non-positive cap when pacing is also sent. Omit the field rather than sending 0 with pacing. |
+| `daily_cap` | number | Works only with `STRICT` pacing. Send a cap with `BALANCED` and the tool keeps the cap, switches to `STRICT`, and says so in the response. **Send `0` only on its own.** The tool reads `0` as "no cap" and stores it as none; paired with `STRICT` pacing the two contradict each other, and Realize rejects a non-positive cap when pacing is also sent. Omit the field rather than sending 0 with pacing. (Group tool only. On a **campaign**, zero also moves it off `STRICT` pacing — §3 → *Changing a daily budget*.) |
 | `daily_ad_delivery_model` | `BALANCED` / `STRICT` | `BALANCED` is the default and allows no cap — switching to it **clears** the group's cap. Switching an already-capped group to `STRICT` re-sends that cap. A new group defaults to `BALANCED`, so a create carrying `daily_cap` flips to `STRICT`. |
 | `conversion_configuration` | object *(read-only — not in either tool's schema, and both are closed, so sending it is rejected)* | The group's attribution window — how long after a click or a view a conversion still counts. **Only a by-id read returns it**; the listing leaves it null. `update_campaign_group` re-sends the stored value for you when you omit it, so a partial update does not clear it — but never echo a read payload back. |
 | `start_date` / `end_date` | `yyyy-MM-dd` | Start defaults to today on create; omit `end_date` for no end. Campaigns in the group must start on or after, and end on or before. |
@@ -269,7 +282,7 @@ The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Pos
 | **Campaign-level Target CPA** (`cpa_goal`) | n/a | ✅ | n/a | n/a |
 | **Campaign-level CPC bid** (`cpc`) | ✅ (both `SMART` and `FIXED`) | ❌ algo decides | ❌ algo decides | ❌ algo decides |
 | **Campaign-level CPC cap** (`cpc_cap`) | ❌ API 400 | ❌ API 400 | ✅ (last-resort) | ❌ API 400 |
-| **Campaign-level daily budget** (`daily_cap` with `spending_limit_model="NONE"`) | ✅ | ✅ | ✅ | ✅ |
+| **Campaign-level daily budget** (`daily_cap`; `spending_limit_model="NONE"` travels with it on create, or on a deliberate move to a daily-only budget — never on a change of amount; see the `update_campaign` patterns table in §3 and *Changing a daily budget* under it) | ✅ | ✅ | ✅ | ✅ |
 | **Campaign-level monthly / lifetime cap** (`spending_limit` with `spending_limit_model="MONTHLY"` or `"ENTIRE"`) | ✅ | ✅ | ✅ | ✅ |
 | **Publisher-level bid boost / de-boost** (`publisher_bid_modifier`) | ✅ | ❌ | ❌ | ❌ |
 | **Publisher-level block / unblock / whitelist** (`publisher_targeting`) | ✅ | ✅ | ✅ | ✅ |
@@ -336,18 +349,51 @@ create_campaign(
 )
 ```
 
-### Target CPA campaign (switching an existing campaign; a new one starts on Maximize Conversions)
+### Target CPA — switching a live campaign
+
+A campaign reaches Target CPA by being switched onto it from Maximize Conversions once it has stabilised — a **last-resort lever**, not a routine step (`knowledge/bidding.md`). **Send the strategy and its goal, nothing else.**
 
 ```
 update_campaign(
   account_id=<id>, campaign_id=<id>,
   bid_strategy="TARGET_CPA",
-  cpa_goal=<currency>,                    # ~20% above the stable actual CPA measured during Maximize Conversions, then step down (see knowledge/bidding.md)
-  spending_limit_model="NONE",            # daily cap uses NONE + daily_cap (same pattern as MAX_CONVERSIONS above)
-  daily_cap=<10–15× cpa_goal>,            # 10–15×/day at setup, ≥ 10× once stable — same floor as MAX_CONVERSIONS
-  daily_ad_delivery_model="STRICT",       # required when daily_cap is set
+  cpa_goal=<currency>,                    # ~20% above the campaign's average post-click CPA over the last 7 days, then step down (see knowledge/bidding.md)
 )
 ```
+
+**Read the campaign before sending it.** Four conditions refuse the switch. The first two are campaign fields the platform resolves from the request first and the stored campaign second — so a value you do not send is still the value that gets checked. The last is account-gated and cannot be read ahead (platform source, checked 2026-12-01):
+
+| Condition | What happens | What the switch needs |
+|---|---|---|
+| `traffic_allocation_mode` is `EVEN` | 400, `trafficAllocation mode cannot be set to EVEN using bid_strategy of TARGET_CPA` | Send `traffic_allocation_mode="OPTIMIZED"` in the same call — and say in the preview that even item rotation is being turned off, because that is a second change. |
+| `marketing_objective` is `DRIVE_WEBSITE_TRAFFIC` or `BRAND_AWARENESS` | 400 on `marketingObjective` | Send a compatible `marketing_objective` in the same call — ask the user which one; do not pick it yourself. The reverse direction is in §1. |
+| The campaign is in an **automatically-split** group — `budget_distribution_method` of `AUTOMATIC` or `CPA_BASED_ALLOCATION` | Refused on the **strategy itself**, not just the budget fields — that group kind takes only `MAX_CONVERSIONS`, unless an account setting or allow-list you cannot see lifts it | Say Target CPA is normally not available while the campaign sits in that group, and do not compose the call unprompted. **Leaving `bid_strategy` out does not avoid it** — see *The stored bid strategy is checked on every update* in §3. `FULLY_SHARED` and `CUSTOM` carry no such rule. Rule and exemptions: `knowledge/campaign-structure.md` → *Budget Distributor Behaviour*. |
+| No pixel and no S2S installed, or no active conversion rule | Refused on `bid_strategy` | A working conversion setup first. Account-gated, so it does not fire everywhere — treat it as a refusal the agent should be able to explain, not predict. |
+
+**A stored `cpc_cap` is dropped by the switch, silently.** `cpc_cap` only exists on Maximize Conversions, so moving off it clears the stored value and the call still succeeds. Say so in the preview — it does not come back if the user later returns to Maximize Conversions.
+
+**Do not carry the budget block over from the create payload above.** Scalars partial-merge, so omitting the budget fields keeps the campaign's own budget, and `bid_strategy=TARGET_CPA` requires only `cpa_goal`. Two reasons it matters:
+
+- **`spending_limit_model="NONE"` means *no overall cap*.** Sent with a `daily_cap`, as the create sketch does, it goes through — and on a campaign currently on `MONTHLY` or `ENTIRE` it overwrites the monthly or lifetime limit with an effectively unlimited one, which then reads back as `null`. The user approved a bid-strategy switch and got an uncapped budget. (Sent *without* a `daily_cap` it is a 400 instead: the validator reads the request body, so a daily cap already on the campaign does not satisfy it.)
+- **`daily_cap` at 10–15× is the *setup* range.** A campaign stable enough to move to Target CPA is past setup, where the floor is 10×, so sending it here is a raise of up to ~50% — well over the 20%-at-a-time limit in `knowledge/budget.md`, and bundled into a change the user asked for on bidding.
+
+A budget change alongside the switch is a **separate write with its own preview**, stating the before → after amount and which budget period the campaign ends up on. The new `cpa_goal` is ~20% above actual CPA, so a campaign whose daily budget is exactly 10× its actual CPA is now under 10× the new goal: say that, and let the user decide — do not fold the raise into the switch.
+
+### Target CPA campaign (creating one)
+
+```
+create_campaign(
+  ...,
+  bid_strategy="TARGET_CPA",
+  cpa_goal=<currency>,                    # required on create whenever bid_strategy is TARGET_CPA
+  spending_limit_model="NONE",            # omit this and the next two lines in a managed-budget group — see §1
+  daily_cap=<10–15× cpa_goal>,            # setup range; 10× is the floor once stable
+  daily_ad_delivery_model="STRICT",       # required when daily_cap is set
+  is_active=False,
+)
+```
+
+`knowledge/bidding.md` says not to launch on Target CPA — lead with Maximize Conversions and switch once the campaign has stabilised. That timing is guidance: the platform does not check volume, and nothing refuses a create for being early. The create **can** still be refused, by the `EVEN`, objective and automatically-split-group rules in the table above, and on some accounts by the conversion-setup rule — all of which apply here too. If the user asks for Target CPA at launch anyway, say the campaign has no history yet to measure against the numbers in *Critical Target CPA Rules*, then build the payload rather than refusing. The daily-budget floor in `SKILL.md` still applies to the budget itself.
 
 ### Maximize Value campaign
 
