@@ -292,13 +292,15 @@ If the user did not explicitly say to launch, set `is_active=false` (or omit, si
 2. Call `get_campaign` to capture current state.
 3. **If the response carries a `campaign_group_id` that is a positive number** (`0` / `null` / `""` / absent all mean ungrouped), and any budget field is among the changes, read the group first per `knowledge/campaign-structure.md` → *Reading a campaign group*. An unread group is **not** an unshared one: if you cannot confirm the setup, say so rather than previewing. If the group owns the budget, **stop** — those fields are locked on the campaign and the API rejects them. Say the budget lives on the group, and offer `update_campaign_group` as the next step rather than the Realize UI. Non-budget scalars are unaffected; carry on to step 4.
 4. **If `campaign_group_id` is among the changed fields, it is an attach and nothing else.** `update_campaign` can only put a currently ungrouped campaign into a `CUSTOM`-budget group — the full rule, both account gates and what each failure looks like are in `references/mcp-write-surface.md` → *Campaign groups and the budget they own*. If the campaign already has a group, refuse: moving and detaching are Realize UI actions, and taking a campaign out of a group pauses it. If it is ungrouped, read the target group and refuse any managed-budget target — testing only for `AUTOMATIC` lets the other managed values through to a call that cannot land. **The preview must say the attach cannot be undone from here**, and that in a managed-budget group it hands over budget control for good.
-5. Render diff preview:
+5. Render diff preview. **If the change raises `daily_cap` on a `MAX_CONVERSIONS` or `TARGET_CPA` campaign by more than 30%, add one line of advice under the diff** per `knowledge/budget.md` → *Scaling Rules*. Add the same line to a raise of **any** size if you already know of an earlier increase inside 48 hours — from this conversation or a change log you have already pulled. Never add it to a cut: the 48 hours is scoped to increases. **Do not fetch one just for this**, and do not guess: no tool in this skill's read list reports when the budget last changed. Advice only — never a refusal, never a smaller number substituted for the one asked for. **Skip it entirely** when the user has said the current budget was set by mistake, and when the raise is the learning-limited correction from `optimize-campaign` P5 Exception A, which is sized to clear a floor in one move on purpose.
    ```
    ▶ WRITE TARGET: <account_name> (<account_id>)
 
    About to call update_campaign on campaign_id=<id> ("<name>") with:
      <field>: <old> → <new>
      <field>: <old> → <new>
+
+   <one line of budget advice, only if step 5 calls for it>
    ```
 6. `AskUserQuestion`: "Submit this `update_campaign` call?" Yes / Edit / Cancel.
 7. On Yes, call `update_campaign`. Echo the response. Remind that the edit re-enters the 24–48h review.

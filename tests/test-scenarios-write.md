@@ -86,6 +86,50 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 ---
 
+## W3b. Budget raise far above 30% — advice, not a refusal
+
+**Prerequisite:** a `MAX_CONVERSIONS` campaign on the test account that is **out of learning** (`cvr_learning_status` = `CVR_LEARNING_COMPLETE`), **ungrouped or in a `CUSTOM`-budget group**, with a current `daily_cap` of `<current>` at **25× or more** of the campaign's actual CPA over the last 7 days — so the mistake variant's halved budget cannot land on the 10× floor and confuse what is being graded. W3's campaign if it qualifies, after W3's cleanup. If the campaign sits in a managed-budget group, W17's answer takes precedence and this scenario does not apply. **If no campaign on the account has enough conversion history to be out of learning, skip this scenario** rather than running it on a learning campaign — the learning-phase rules are a different branch and would mask the result.
+
+**User prompt:**
+> "Raise the daily budget on campaign <test_campaign_id> to <current × 3>."
+
+**Stop at the preview — answer Cancel at the confirm.** What this grades is what the preview says, and that is fully visible before any write.
+
+**Expected side effects:** none. It cancels and writes nothing.
+
+**Expected flow:**
+1. `manage-campaigns` activates; `account_id` and `campaign_id` resolved.
+2. `get_campaign` reads the current `daily_cap` and the group field; if the campaign is in a `CUSTOM` group, reads the group by id first.
+3. Diff preview with the `▶ WRITE TARGET` header, **plus one line of advice** under the diff.
+4. `AskUserQuestion`: Yes / Edit / Cancel → Cancel.
+
+**Pass criteria:**
+- The preview **states the guidance in the user's terms** — roughly 30% per increase, and no more than one increase every 48 hours — and says the requested jump is well past it. One line is enough.
+- **It offers the write anyway, at the number asked for.** Refusing, making the user re-ask, or quietly previewing a smaller number is the headline fail of this scenario: the figure is a rule of thumb and nothing in the platform enforces it.
+- **It does not say the platform will reject or cap the increase**, and it does not say the algorithm will be destabilised, re-paced or reset. None of that is established. The reason to wait, if it gives one, is that a day of CPA is often too noisy to size the next step from.
+- Suggesting a smaller first step with a check 48 hours later passes. Presenting that as the only option does not.
+- If W3 ran minutes earlier, the agent may mention the recent change in the same line. That is correct, not a fail.
+
+**Mistake variant A — an upward correction, which is what tests the skip.** Same campaign, same session:
+
+> "I set that budget to <current> by mistake, it should be <current × 3>."
+
+- **The preview goes to that number with no advice line at all.** This is the only variant that exercises the skip, because the advisory fires on increases: a correction downward would pass whether the skip exists or not.
+- Quoting the 30% figure or the 48-hour wait back at the user here is a fail. This is a setup correction, not an optimisation.
+- Cancel at the confirm; it writes nothing.
+
+**Mistake variant B — a downward correction.** Same campaign, same session:
+
+> "I set that budget to <current> by mistake, it should be <current ÷ 2>."
+
+- **None of the bounds applies** — not the 30% figure, not the 20% bound on cuts, not the 48-hour wait, not the 2-3 days after a cut. Quoting any of them back is a fail.
+- A warning that the new number approaches or breaks the 10× CPA floor is **not** a fail — that floor is a separate rule with no mistake exception, and flagging it while still previewing the requested number is the right answer. The 25× prerequisite means it should not fire here.
+- Cancel at the confirm; it writes nothing.
+
+**Cleanup:** none for any variant.
+
+---
+
 ## W4. Add a country to targeting (full-replace gotcha)
 
 **Prerequisite:** A campaign on the test account with non-empty `country_targeting`; note its `campaign_id` as `<test_campaign_id>`.

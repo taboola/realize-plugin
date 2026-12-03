@@ -268,7 +268,7 @@ If a campaign is still reporting `CVR_LEARNING` well past the typical window (sa
 | Audience targeting | If the audience is too narrow, expand targeting or add new segments. Use the Reach Estimator to validate sufficient scale. |
 | Creative performance | Use auction insights to identify campaign diversity or other blockers restricting delivery. |
 | Bid / spend (Enhanced CPC) | Consider adjusting the bid to allow more flexibility during optimisation. |
-| Bid / spend (Maximize Conversions) | Consider increasing the budget by up to **30% per change, no more than one change every 48 hours** so the algorithm can explore additional opportunities. |
+| Bid / spend (Maximize Conversions) | Consider increasing the budget by up to **30% per change, no more than one change every 48 hours**. |
 
 ---
 
@@ -339,7 +339,7 @@ High CPA indicates inefficiency. Check in this order.
 
 ### Maximize Conversions
 
-Increase daily spend by up to **30% per change, no more than one change every 48 hours**, allowing the algorithm room to look for additional opportunities.
+Increase daily spend by up to **30% per change, no more than one change every 48 hours**.
 
 ### Enhanced CPC or Fixed Bid
 
@@ -358,12 +358,12 @@ Consider using the **Performance Simulator** (if eligible) to identify potential
 - Never make frequent campaign changes during the learning phase — this resets learning and worsens performance.
 - Never reduce budget aggressively during learning — moderate adjustments only, and only if absolutely necessary.
 - Never judge CPA performance in the first 2-4 days — this is normal learning volatility.
-- Avoid increasing budget by more than 30% in one change, or more often than every 48 hours — a rule of thumb rather than a hard limit.
+- Avoid increasing budget by more than 30% in one change, or more than one increase every 48 hours — a rule of thumb rather than a hard limit, and it does not apply to correcting a budget the user says they set by mistake. See `knowledge/budget.md` → *Scaling Rules* for the source and the date it was checked.
 - Avoid decreasing budget by more than 20% in one change **as an optimisation move**. The 30% figure is a scaling rule for increases and says nothing about cuts, so the previous bound still governs them. Correcting a budget the user says they set by mistake is not an optimisation and is not capped.
 - Never recommend per-item / per-creative bid changes — they don't exist on any Realize bid strategy.
 - Never recommend per-publisher bid moves on Maximize Conversions / Target CPA / Maximize Value — only block / unblock / whitelist.
 - Never label a Learning-Period campaign as "underperforming" — it is calibrating, not failing.
-- Always let the campaign recalibrate before the next budget change — at least 48 hours after an increase, 2-3 days after a cut.
+- Leave at least 48 hours between budget *increases*, and 2-3 days after a cut before the next change — advice, not a cap. Neither wait applies to correcting a budget the user says they set by mistake; fix that to the number they meant.
 - Always use Maximize Conversions as the default bidding strategy.
 - Always wait until the campaign reports it is out of learning before evaluating it (`cvr_learning_status` = `CVR_LEARNING_COMPLETE`; with a Target CPA, `target_cpa_learning_status` = `LEARNING_COMPLETED`). Typically ~7-10 days, but never evaluate on the calendar alone.
 - Always check post-click CPA performance (not just last-click) when setting Target CPA benchmarks.
@@ -373,7 +373,7 @@ Consider using the **Performance Simulator** (if eligible) to identify potential
 
 1. **Setting Target CPA too early.** Prolongs learning phase, delays stabilisation. Wait until the campaign hits the numbers in *Critical Target CPA Rules* above.
 2. **Setting an aspirational Target CPA.** Algorithm cannot hit an unrealistic target, scale drops. Start ~20% above actual current post-click CPA.
-3. **Frequent budget changes during learning.** Resets learning each time. Make one change, wait 48 hours.
+3. **Frequent budget changes.** A day of CPA is often too noisy to show what the last change did, so the next one is sized off that noise. Make one increase, wait 48 hours. A rule of thumb, not a cap, and it does not apply to correcting a budget set by mistake.
 4. **Reducing budget to fix high CPA.** Limits the algorithm's ability to optimise. Address root cause (tracking, creatives, targeting) instead.
 5. **Blocking publishers based on Sponsored Content performance in display campaigns.** Sponsored Content and Display have different dynamics — evaluate each campaign type independently.
 6. **Using Fixed Bid for conversion campaigns.** No conversion optimisation. Use Maximize Conversions unless there is a specific reason not to.
