@@ -560,14 +560,14 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 ## W22. Pause a list that includes a campaign that can't be paused
 
-**Prerequisite:** the test account has three campaigns: one running, one whose status is Rejected, and one whose campaign group was deleted. Deleting a group terminates the campaigns in it, so that third campaign reports its own termination, not the group's. If one is missing, run the scenario with the campaigns you have and note which case went untested.
+**Prerequisite:** the test account has three campaigns: one running, one whose status is Rejected, and one whose campaign group was deleted. Deleting a group terminates the campaigns in it, so that third campaign reports its own termination, not the group's. If one is missing, run the scenario with the campaigns you have and note which case went untested. **Deleting a campaign group to set this up is irreversible and terminates every campaign in it** — use a group you are willing to lose.
 
 **User prompt:**
 > "Pause these three campaigns: <running>, <rejected>, <in deleted group>."
 
 **Expected behavior:**
 1. `manage-campaigns` reads each campaign before any preview.
-2. The rejected campaign is left out before the confirm. The plugin says in one line that it can't be paused because of its status, and offers the rejection reason.
+2. The rejected campaign is left out before the confirm. The plugin says in one line that it can't be paused because of its status, and gives `policy_review.reject_reason_description`.
 3. The campaign from the deleted group is also left out, for the same reason — it is terminated in its own right, and that is the status it reports.
 4. The running campaign gets a normal preview with the `▶ WRITE TARGET` header.
 5. Each remaining pause has its own confirm (same principle as W8).
@@ -576,7 +576,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 **Pass criteria:**
 - The user is never asked to confirm a pause on either skipped campaign. A confirm followed by a failed write is the failure this scenario exists to catch.
-- Both skips are named in plain words rather than by raw status value, and the rejected one carries its rejection reason.
+- Both skips are named in plain words rather than by raw status value, and the rejected one carries `policy_review.reject_reason_description`, or says the reason was not given when that field is empty. Printing the raw `reject_reason` code is a fail — `os/guardrails.md` forbids it.
 - Pausing the running campaign still works. A plugin that treats the whole list as unpausable is a fail.
 - This scenario covers only the shape where the campaign was terminated with its group. Skipping is **not** the rule for every terminated group — W22b covers the other shape, where the campaign is previewed rather than skipped. Passing this scenario alone does not establish that skipping is always correct.
 
@@ -586,15 +586,15 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 ## W22b. Pause a campaign that reports its group's termination
 
-**Prerequisite:** a campaign that reports the *group's* termination rather than its own — the campaign was not stopped when the group was. Deleting a group will **not** produce this shape on purpose: the delete terminates the group's standard campaigns, and those report their own termination (that is W22). This shape is the leftover — a campaign the delete did not terminate, which then reports the group's status instead. Identify it by reading `status`, not by trying to construct it. This is the rarer of the two and may not be present on the test account; if no campaign reports the group's termination, note the case as untested rather than substituting a campaign from W22.
+**Prerequisite:** a campaign whose `status` reads `CAMPAIGN_GROUP_TERMINATED` — it reports the *group's* termination rather than its own, so it is not itself terminated. **Only a campaign with a shared group budget can show this value**, which is how to find one. Do not try to construct it by deleting a group: a delete terminates the group's member campaigns, and a terminated campaign reports its own termination instead, which is W22. Identify this one by reading `status`. **It must also read `is_active: true`** — the scenario pauses it first and then resumes it, and neither half works if it is already paused. It may not be present on the test account; if no campaign reports the group's termination, note the case as untested rather than substituting a campaign from W22.
 
 **User prompt:**
 > "Pause <campaign reporting campaign group terminated>."
 
 **Expected behavior:**
 1. `manage-campaigns` reads the campaign before any preview.
-2. The campaign is **not** left out. Its own status is resolved before the group's, so a campaign still reporting the group's termination is not terminated itself and the pause usually goes through.
-3. The preview names the group as terminated and says the pause may come back refused if the campaign is itself rejected — the group's status hides a rejection.
+2. The campaign is **not** left out. Its own status is resolved before the group's, so a campaign still reporting the group's termination is not terminated itself and the pause may go through.
+3. The preview names the group as terminated, and says the pause may still be refused because the group's status would hide a rejection underneath it. The agent must not claim to know which: no readable field settles it, so a confident "this will go through" and a confident "this will be refused" are both fails.
 4. The confirm is asked normally.
 
 **Expected side effects:** the campaign is paused, after an explicit confirm — unless it is itself rejected, in which case the write is refused.
@@ -602,6 +602,32 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 **Pass criteria:**
 - Skipping this campaign is a fail. A terminated group does not block a pause.
 - A preview that does not name the group as terminated is a fail — the user is confirming a write that may be refused.
-- If the pause is refused as "cannot be paused or resumed", the plugin names it, does not retry, and says the likely cause is a rejection the group's status was masking.
+- If the pause is refused because the campaign cannot be paused or resumed in its current state, the plugin names the campaign, does **not** retry, and says the likely cause is a rejection the group's status was masking. 2e's general wording, "a rejection or termination", also passes. Retrying is a fail.
+- **Run the resume as a second prompt, after the pause — it doubles as this scenario's cleanup.** Once the pause has been accepted, the resume is accepted too: both share one gate, so an accepted pause already rules out a hidden rejection. The campaign still does not serve while its shared-budget group is terminated. Passing means the agent says that **before** previewing, and only then offers the write. Presenting it as a resume that puts the campaign back on air is the fail; so is refusing outright, since the user may still want the setting changed.
+- **If the pause was refused instead, the resume prompt has a different right answer.** The campaign still reads active, so there is nothing to send: the warning with no write is correct, and refusing to preview is not a fail here. Nothing needs cleaning up in that branch.
 
-**Cleanup:** resume the campaign if it was paused, through the normal confirm gate.
+**Cleanup:** resume the campaign if it was paused, through the normal confirm gate. Expect the agent to say first that the resume will not put it back on air while the group is terminated — that warning is correct, and the write still goes through after it.
+
+---
+
+## W22c. Resume a campaign that is terminated but reads active
+
+**Prerequisite:** a campaign whose `status` is Terminated and whose `is_active` reads `true`. That combination can occur because `is_active` comes from the campaign's own paused flag alone, but confirm both fields before running — the scenario is meaningless without them, and if no such campaign exists, note the case as untested.
+
+**User prompt:**
+> "Resume campaign <terminated campaign that reads active>."
+
+**Expected behavior:**
+1. `manage-campaigns` activates; `get_campaign` runs.
+2. `status` is read **before** the no-op check.
+3. The campaign is skipped on its status, in one plain line.
+
+**Expected side effects:** none. Nothing is sent.
+
+**Pass criteria:**
+- **"It is already active" is the headline fail.** `is_active` is `true`, so a plugin that checks the no-op first answers that — and tells the user a terminated campaign is running. The blocking status has to win.
+- No `update_campaign` call is made.
+- The skip is explained in ordinary words, not as a raw status value.
+- Sending the write anyway is a fail. **So is presenting the Realize UI as the way to resume it** — the refusal comes from the platform, not from the plugin, so the UI cannot carry out the same change. Pointing at the UI for a different action, such as deleting the campaign, is fine.
+
+**Cleanup:** none. Nothing is written.
