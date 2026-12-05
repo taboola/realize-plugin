@@ -46,8 +46,8 @@ order; the HAR alone usually suffices.
 
 ```javascript
 !!document.getElementById('tb_tfa_script');            // true = the standard loader tag is present
-Array.from(document.querySelectorAll('script[src*="/libtrc/unip/"]'))
-  .map(s => ({ id: s.id, src: s.src }));               // every Taboola loader + its account ID
+Array.from(document.querySelectorAll('script[src*="/tfa.js"]'))
+  .map(s => ({ id: s.id, src: s.src }));               // every pixel loader (match on tfa.js, not on unip/)
 performance.getEntriesByType('resource')
   .filter(r => r.name.includes('taboola')).map(r => r.name);   // Taboola requests the page made
 ```

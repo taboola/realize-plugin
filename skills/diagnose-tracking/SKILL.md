@@ -123,18 +123,22 @@ Two findings from live testing that shape how the download result is read:
 
 - **`libtrc` alone is not the pixel.** Taboola *publisher* pages (sites that carry Taboola ad placements) load
   `cdn.taboola.com/libtrc/<publisher>/loader.js` — verified live on a real publisher site with zero
-  advertiser pixel present. Only `libtrc/unip/<id>/tfa.js` is the advertiser pixel. Reporting a
-  `loader.js` hit as "pixel installed" is a false finding.
+  advertiser pixel present. The advertiser pixel is the file named `tfa.js`. One baked file per account is
+  published under two addresses — `libtrc/unip/<id>/tfa.js`, which every platform-generated snippet uses,
+  and `libtrc/<name>/tfa.js`, which carries no `unip/`. **Match on the filename, never on `unip/`**, or an
+  install on the second address reads as no pixel at all. Reporting a `loader.js` hit as "pixel installed"
+  is a false finding, and so is reporting a `tfa.js` hit as "not the pixel".
 - **If the download fails, returns a bot-challenge page, or a near-empty JavaScript shell** (a few KB
   with no real content — common on single-page apps), skip the static verdict entirely: say the page
   couldn't be inspected statically and move to Step 3 — the user's browser capture answers everything
   the static check would have, and more.
 
 Check against [references/pixel-reference.md](references/pixel-reference.md):
-base code present, numeric account `id` (no placeholder), loader URL's account ID matches the pushed `id`,
-placement high in `<head>`, no duplicate install (judged by `page_view` fire count per account in Step 3 — a second snippet copy inserts no second script tag, so the DOM can look clean while the pixel double-fires). **Enumerate every** `libtrc/unip/<id>/tfa.js`
+base code present, numeric account `id` (no placeholder), loader URL's account ID matches the pushed `id` where the URL carries one,
+placement high in `<head>`, no duplicate install (judged by `page_view` fire count per account in Step 3 — a second snippet copy inserts no second script tag, so the DOM can look clean while the pixel double-fires). **Enumerate every** `tfa.js`
 loader — pages often carry two accounts (brand + agency, JS + GTM), and each account gets its own
-diagnosis; a healthy one can mask a broken sibling.
+diagnosis; a healthy one can mask a broken sibling. Two loader URLs are not two accounts, though — the
+two address forms can belong to the same one — so count accounts by the pushed `id` and the request path.
 
 > **An on-page ID that doesn't match the user's account is not automatically a wrong-ID install.**
 > Network-level pixel setups fire the **parent network's** account ID across its advertisers' sites
@@ -163,8 +167,8 @@ With a HAR in hand (mind the reading rules at the bottom of collect-evidence.md 
 never echo cookies):
 - `tfa.js` loaded with HTTP **200**.
 - `page_view` present **exactly once** per load per account — as the JSON request (`trc/<n>/json` with
-  `mpvd.item-url`); a legacy `unip?en=page_view` beacon is itself a finding (image pixel vs. stale library —
-  see the reference).
+  `mpvd.item-url`). A `unip?en=page_view` beacon *instead of* that JSON request is a finding; the same
+  beacon *alongside* it is not — see the reference before calling it either way.
 - Each expected conversion: a `unip?en=<event>` after its trigger, with valid fields (`revenue` numeric,
   `currency` ISO, `orderid` on purchases). Match event names **case-insensitively**.
 - Ignore internal entries (`en=pre_d_eng_tb` and similar).
