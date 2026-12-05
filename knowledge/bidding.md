@@ -305,7 +305,7 @@ Route by bidding strategy.
 
 ### Maximize Conversions
 
-1. Ensure you are not making frequent changes (especially to budget). Increase by up to **30% per change, no more than one change every 48 hours**, and keep any decrease moderate — the 30% figure is a scaling rule for increases and says nothing about cuts.
+1. Ensure you are not making frequent changes (especially to budget). Increase by up to **30% per change, no more than one change every 48 hours**; as an optimisation move, decrease by no more than **20% in one change**, then leave 2-3 days before the next. The 30% figure is a scaling rule for increases and says nothing about cuts, so the 20% bound still governs them. See `knowledge/budget.md` → *Scaling Rules*.
 2. Make sure **SpendGuard is not disabled**, and that Custom Rules are aligned with real KPIs to protect against underperforming sites or ads.
 3. If no Custom Rules exist, **manually review the site report** and block underperforming sites. Also manually review the ad report, pause underperforming ads, and add new ads.
 4. **Review ads** — look for high-CTR / high-spend ads with post-click underperformance. Check whether messaging is misleading or over-promising.
