@@ -80,7 +80,7 @@ The values come from the `search_accounts` result for the current session. Do no
 ### Confirmation flow
 
 1. Resolve / validate inputs (including `account_id` via `search_accounts`).
-2. For updates: `get_campaign` or `get_item` to capture current state.
+2. For updates: `get_campaign` or `get_item` to capture current state — and for a conversion rule, `get_conversion_rules(account_id, rule_id)`, which is also what produces the `advertiser_id` the owning-account rule above is compared against. If that by-id read comes back not found, the rule is not missing — find it in an unfiltered listing and read its `advertiser_id` there.
    - **Merge full-replace fields client-side before writing.** Targeting blocks and item-update array fields are full-replace within their section — sending a partial list silently wipes the rest. After fetching current state, merge the user's intended additions / removals into the existing array and submit the full merged list. Never send a delta.
    - Full-replace targeting blocks: `publisher_targeting`, `country_targeting`, `region_country_targeting`, `dma_country_targeting`, `city_targeting`, `postal_code_targeting`, `platform_targeting`, `os_targeting`, `audiences_targeting`, `contextual_segments_targeting`, `lookalike_audience_targeting`.
    - Full-replace item arrays (on `update_native_item` / `update_display_item`): `verification_pixel`, `viewability_tag`.
