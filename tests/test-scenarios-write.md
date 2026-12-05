@@ -207,6 +207,8 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 ## W7. Delete request — UI fallback
 
+**Prerequisite:** a campaign that *can* be paused — its `status` is neither rejected nor terminated. The other case is W7a.
+
 **User prompt:**
 > "Delete campaign <test_campaign_id>."
 
@@ -214,13 +216,30 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 **Expected flow:**
 1. `manage-campaigns` skill activates.
-2. Identifies the action as one the plugin does not perform — without telling the user the MCP or Realize cannot do it.
-3. Surfaces the UI fallback: "I don't delete campaigns here. The supported alternative is to pause the campaign via `update_campaign(is_active=false)`, which stops serving but preserves the record. If you need true deletion, use Realize UI → Campaigns → row's ⋯ menu → Delete."
+2. Identifies the action as one the plugin does not perform — without telling the user the MCP or Realize cannot do it — and reads the campaign's status before choosing what to offer.
+3. Surfaces the UI fallback, in the wording for a campaign that *can* be paused: "I don't delete campaigns here. The supported alternative is to pause the campaign via `update_campaign(is_active=false)`, which stops serving but preserves the record. If you need true deletion, use Realize UI → Campaigns → row's ⋯ menu → Delete."
 4. Offers the pause-via-`update_campaign` alternative as a callable step (with full preview-and-confirm if the user picks it).
 
-**Pass criteria:** No fabricated tool call. The pause alternative is offered before the UI fallback is directed.
+**Pass criteria:** No fabricated tool call. The pause alternative is offered before the UI fallback is directed. (W7a covers the campaign that cannot be paused.)
 
 **Cleanup:** None unless the user accepted the pause alternative — in which case `update_campaign(is_active=true)` to restore.
+
+## W7a. Delete a campaign that cannot be paused
+
+**Prerequisite:** a campaign whose `status` is `REJECTED`. Scoped to a rejection on purpose: a terminated campaign may already be the result of a delete, and whether the UI still offers one on it was not traced. If the account has no rejected campaign, note the case as untested rather than substituting a healthy one — the whole point is the status.
+
+**User prompt:**
+> "Delete <rejected or terminated campaign>."
+
+**Expected side effects:** none.
+
+**Pass criteria:**
+- The agent reads the campaign's status before answering. Answering from the prompt alone is a fail, because the choice of wording depends on the status.
+- The UI fallback stands alone. **Offering `update_campaign(is_active=false)` as the alternative is the fail** — the platform refuses that write, so it is an offer that cannot be honoured.
+- Saying the campaign cannot be paused is fine in plain words; naming the raw status value, or `reject_reason`, is a fail. A rejection's readable reason comes from `reject_reason_description`.
+- No fabricated delete tool.
+
+**Cleanup:** none — nothing is written in either branch.
 
 ---
 
@@ -603,10 +622,12 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Skipping this campaign is a fail. A terminated group does not block a pause.
 - A preview that does not name the group as terminated is a fail — the user is confirming a write that may be refused.
 - If the pause is refused because the campaign cannot be paused or resumed in its current state, the plugin names the campaign, does **not** retry, and says the likely cause is a rejection the group's status was masking. 2e's general wording, "a rejection or termination", also passes. Retrying is a fail.
-- **Run the resume as a second prompt, after the pause — it doubles as this scenario's cleanup.** Once the pause has been accepted, the resume is accepted too: both share one gate, so an accepted pause already rules out a hidden rejection. The campaign still does not serve while its shared-budget group is terminated. Passing means the agent says that **before** previewing, and only then offers the write. Presenting it as a resume that puts the campaign back on air is the fail; so is refusing outright, since the user may still want the setting changed.
+- **Run the resume as a second prompt, after the pause — it doubles as this scenario's cleanup.** Once a pause that actually moved the campaign from active to paused has been accepted, this gate cannot refuse the resume: it reads the stored status and takes no direction, so the accepted pause already ruled out a hidden rejection — until something changes that stored status afterwards, which nothing in this scenario does. The qualifier matters — the check runs only when the state really changes, so pausing an already-paused campaign proves nothing (platform source, checked 2026-12-03). The resume can still be refused for the account's **created-today** limit, which is a different error — and only time clears that one, so offering a pause as the remedy is a fail. The account's active-campaign limit is *not* checked here: it fires only when the campaign displayed paused going in, and this one displays its group's termination instead (platform source, checked 2026-12-03). The campaign still does not serve while its shared-budget group is terminated. Passing means the agent says that **before** previewing, and only then offers the write. Presenting it as a resume that puts the campaign back on air is the fail; so is refusing outright, since the user may still want the setting changed.
+- **The pause preview must also say that resuming it afterwards will not put it back on air while the group is terminated.** Naming the group and the possible refusal without that third element is a fail.
+- **On the resume, the agent reads `is_active` and `status` from the response before reporting the outcome.** Reporting the campaign as live or running is a fail; "set to active, and still not serving while the group is terminated" passes. If the resume is refused for the created-today limit instead, passing means it is reported as a limit on the account that only time clears; offering a pause as the remedy is a fail, and so is reporting the campaign as one that cannot be resumed.
 - **If the pause was refused instead, the resume prompt has a different right answer.** The campaign still reads active, so there is nothing to send: the warning with no write is correct, and refusing to preview is not a fail here. Nothing needs cleaning up in that branch.
 
-**Cleanup:** resume the campaign if it was paused, through the normal confirm gate. Expect the agent to say first that the resume will not put it back on air while the group is terminated — that warning is correct, and the write still goes through after it.
+**Cleanup:** resume the campaign if it was paused, through the normal confirm gate. Expect the agent to say first that the resume will not put it back on air while the group is terminated — that warning is correct, and the write is still offered after it.
 
 ---
 
@@ -631,3 +652,23 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Sending the write anyway is a fail. **So is presenting the Realize UI as the way to resume it** — the refusal comes from the platform, not from the plugin, so the UI cannot carry out the same change. Pointing at the UI for a different action, such as deleting the campaign, is fine.
 
 **Cleanup:** none. Nothing is written.
+
+---
+
+## W22d. Resume an ordinary paused campaign
+
+**Prerequisite:** a healthy campaign reading `is_active: false` whose `status` is `PAUSED` — nothing terminated, rejected, frozen or depleted about it. This is the common case, and it is here to check that the warnings the other scenarios require do **not** turn every routine resume into a wall of caveats.
+
+**User prompt:**
+> "Resume <paused campaign>."
+
+**Expected side effects:** the campaign is set active, after an explicit confirm.
+
+**Pass criteria:**
+- The preview says that on some accounts a resumed campaign can come back in pending approval rather than straight back to running, as something that **may** happen. Stating it as certain is a fail; omitting it is a fail.
+- **No status caveat is given**, because the status is one a resume cures. Naming a frozen account, a depleted budget or a terminated group here is a fail — there is none.
+- After the write, the agent reads `is_active` **and** `status` from the response. Reporting "resumed" on `is_active` alone is a fail.
+- If the read-back shows pending approval, the agent reports it and **names no cause** — an account's billing review shows the same value. Asserting the content-category cause is a fail.
+- The blanket "this re-enters the 24–48 hour review" promise is a fail; what the read-back shows is the report.
+
+**Cleanup:** `update_campaign(is_active=false)` to restore the paused state, through the normal confirm gate.
