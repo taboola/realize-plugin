@@ -4,7 +4,7 @@
     "name": "Taboola"
   },
   "metadata": {
-    "description": "Taboola Realize plugins for Claude Code",
+    "description": "Realize plugins for Claude Code",
     "version": "0.5.5"
   },
   "plugins": [

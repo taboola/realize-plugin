@@ -33,10 +33,10 @@ What "correct" means:
 - The script element id is `tb_tfa_script`. It is a fixed DOM id, so at most one such element exists per page regardless of how many accounts fire — a second copy of the snippet is invisible in the DOM (the `getElementById` guard short-circuits) and shows up only as a **second `page_view` fire**.
 - Nothing above it blocks or delays it (heavy synchronous scripts, a consent gate that never resolves).
 
-> **Don't confuse the pixel with Taboola's ad widget.** Pages that *show* Taboola ads (publisher sites)
+> **Don't confuse the pixel with Taboola's ad widget.** Pages that *carry* Taboola ad placements (publisher sites)
 > load `cdn.taboola.com/libtrc/<publisher-id>/loader.js` — same `libtrc` path family, entirely different
 > thing. The advertiser pixel is only ever `libtrc/unip/<account_id>/tfa.js` (note the `unip/`). A page can
-> legitimately carry both (an advertiser whose site also runs Taboola ads); judge the pixel only by the
+> legitimately carry both (an advertiser whose site also runs Taboola's ad widget); judge the pixel only by the
 > `unip/…/tfa.js` loader.
 
 ## The network requests a healthy pixel makes

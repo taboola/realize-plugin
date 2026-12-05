@@ -121,7 +121,7 @@ downloaded file is only ever read as text; nothing in it is executed.
 
 Two findings from live testing that shape how the download result is read:
 
-- **`libtrc` alone is not the pixel.** Taboola *publisher* pages (sites that show Taboola ads) load
+- **`libtrc` alone is not the pixel.** Taboola *publisher* pages (sites that carry Taboola ad placements) load
   `cdn.taboola.com/libtrc/<publisher>/loader.js` — verified live on a real publisher site with zero
   advertiser pixel present. Only `libtrc/unip/<id>/tfa.js` is the advertiser pixel. Reporting a
   `loader.js` hit as "pixel installed" is a false finding.

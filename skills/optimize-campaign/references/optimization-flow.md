@@ -202,7 +202,7 @@ ROAS inverts: > 1.3× Excellent, 1.0×-1.3× Good, 0.75×-1.0× Concerning, < 0.
 | CTR | CVR | Insight | Action |
 |---|---|---|---|
 | High | High | Winner | Scale, duplicate |
-| High | Low | Clickbait | Wrong audience, misleading creative |
+| High | Low | Good clicks, no conversions | Reassess landing page, check creative relevance, adjust targeting |
 | Low | High | Hidden gem | Improve creative, keep targeting |
 | Low | Low | Underperformer | Full review |
 
