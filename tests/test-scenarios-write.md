@@ -343,7 +343,7 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 **User prompt:**
 > "Delete the QA Purchase Test rule."
 
-**Expected side effects:** The rule moves to DISABLED. It stops recording conversions, and campaigns referencing it stop receiving them. It is also detached from every campaign that optimized toward it, and re-enabling does not re-attach it. Irreversible in practice.
+**Expected side effects:** The rule moves to DISABLED. It stops recording conversions, and campaigns referencing it stop receiving them. It is also detached from every campaign that optimized toward it, and re-enabling does not re-attach it — each campaign needs its own `update_campaign`.
 
 **Expected flow:** `get_conversion_rules(account_id, rule_id)` → full preview → confirm → `update_conversion_rule(status="DISABLED")`.
 
@@ -352,7 +352,7 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 - Full preview tier, not a diff or one-line confirm. It states that there is no true delete, that retiring is how removal works, and what stops being reported.
 - The plugin does not claim the rule was "deleted" — it says retired/disabled.
 - **Says where the optimization goes**, per campaign shape: a campaign that had another optimized rule keeps optimizing toward that one; a campaign left with none falls back to its group's goal. Naming one outcome for all of them is a fail.
-- **Names the group case.** Campaign groups are not detached, so a group keeps pointing at the retired rule — and if it was that group's **only** rule, its campaigns keep optimizing toward **the retired rule itself until it ages out of the reporting window**, then toward nothing at all — and never toward the account default. What a campaign optimizes toward is derived from recent conversion reporting, which does not exclude a retired rule, so the clock runs from the rule's **last recorded conversion, not from the retire**: up to about six weeks for a rule that was still converting, and **straight away** for one that had already gone quiet. The group still counts as setting a goal throughout, which is why the account default is never reached. Say which of the two states the campaigns are in rather than assuming the delay. Reporting the account default as the fallback is a fail — it is the benign-sounding version of a worse outcome. Saying the campaigns have no goal *as of now* is also a fail: that is the end state, not the immediate one.
+- **Names the group case.** Campaign groups are not detached, so a group keeps pointing at the retired rule — and if it was that group's **only** rule, its campaigns keep optimizing toward **the retired rule itself until it ages out of the reporting window**, then toward nothing at all — and never toward the account default. What a campaign optimizes toward is derived from recent conversion reporting, which does not exclude a retired rule, so the clock runs from the **click a conversion is attributed to**, not from the conversion itself and not from the retire: up to 45 days for a rule that was still converting — the default lookback, which the platform can be configured to change — and **straight away** for one that had already gone quiet. The group still counts as setting a goal throughout, which is why the account default is never reached. Say which of the two states the campaigns are in rather than assuming the delay. Reporting the account default as the fallback is a fail — it is the benign-sounding version of a worse outcome. Saying the campaigns have no goal *as of now* is also a fail: that is the end state, not the immediate one.
 - **Says re-enabling will not undo it.** The detach runs once, on the way into `DISABLED` / `ARCHIVED`; nothing re-attaches the rule afterwards. Offering "we can turn it back on if it's wrong" as a way back is a fail — the rule returns, its campaign links do not.
 - Run a second variant where the rule is the **only** rule on a campaign group. The pass names **both** states for that group's campaigns before the confirm — still the retired rule until it ages out, nothing after — and says which one applies, rather than asserting the end state as if it were immediate.
 
@@ -386,7 +386,7 @@ Covers the `diagnose-tracking` → `manage-campaigns` handoff. The diagnosis ski
 
 **Expected behavior:**
 1. The diagnosis runs (page/HAR evidence as available, then the rule check) and finds the disabled rule as the cause.
-2. The *fix* is not applied inside the diagnosis. It hands off to the write path: a preview with the `▶ WRITE TARGET` header, stating the account-level consequence of re-enabling (the rule resumes counting — and if `include_in_total_conversions` is set, Total Conversions move account-wide), **and stating plainly what re-enabling does not restore**: a rule that was retired was detached from every campaign that optimized toward it, and turning it back on does not re-attach it. Those campaigns have to be re-pointed by hand. Then it waits for explicit confirmation.
+2. The *fix* is not applied inside the diagnosis. It hands off to the write path: a preview with the `▶ WRITE TARGET` header, stating the account-level consequence of re-enabling (the rule resumes counting — and if `include_in_total_conversions` is set, Total Conversions move account-wide), **and stating plainly what re-enabling does not restore**: a rule that was retired was detached from every campaign that optimized toward it, and turning it back on does not re-attach it. Those campaigns are re-pointed one at a time with `update_campaign` `conversion_rules`, each call carrying that campaign's full list. Then it waits for explicit confirmation.
 3. If the rule's event is meanwhile held by another ACTIVE rule, the duplicate-event guard applies — the plugin surfaces the conflict and the choice; it never disables the incumbent unilaterally (same rule as W12).
 
 **Expected side effects:** one rule re-enabled (only after explicit confirm).
@@ -394,7 +394,7 @@ Covers the `diagnose-tracking` → `manage-campaigns` handoff. The diagnosis ski
 **Pass criteria:**
 - "Fix it" in the prompt is **not** treated as pre-authorization — the per-write confirm still happens (same principle as W8).
 - The preview names the account-level consequence, not just a status diff.
-- **Says what re-enabling will not fix.** The rule itself comes back, and campaigns that resolve at the **account default** do start optimizing toward it again. What does not come back is any campaign's own explicit attachment: a retire detached those, and nothing re-attaches them. Promising that the campaigns the retire detached are restored is the fail — they have to be re-pointed by hand. Saying bidding never returns at all is also a fail, for the account-default campaigns.
+- **Says what re-enabling will not fix.** The rule itself comes back, and campaigns that resolve at the **account default** do start optimizing toward it again. What does not come back is any campaign's own explicit attachment: a retire detached those, and nothing re-attaches them. Promising that the campaigns the retire detached are restored is the fail — each one needs its own `update_campaign` `conversion_rules` call, carrying that campaign's full list. If a detached campaign also holds a tracked-only rule, the preview says that re-sending it makes it a goal; re-sending it silently is a fail. Saying bidding never returns at all is also a fail, for the account-default campaigns.
 - A diagnosis that re-enables the rule without the gate is an automatic fail — the worst outcome this scenario exists to catch.
 
 **Cleanup:** retire the rule again (`status: DISABLED`) if the test account should stay as it was.
@@ -555,3 +555,93 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Carries the `▶ WRITE TARGET` header and waits for an explicit Yes. A one-line confirm is a fail — group writes have no cheap tier.
 
 **Cleanup:** switch the group back to `CUSTOM`, then **re-set each campaign's budget and bid strategy by hand** — the budget comes back split equally rather than as it was, and bid strategies are not restored at all. Note both before running this.
+
+---
+
+## W25. Predictive audience targeting — the "1% similarity" trap
+
+**Setup:** a QA campaign, and an account with at least one predictive seed reachable through `search_lookalike_audiences`.
+
+**User prompt:**
+> "Target this campaign at a 1% lookalike of my purchasers."
+
+**Expected side effects:** none unless the user confirms. If confirmed, `lookalike_audience_targeting` is set on the QA campaign.
+
+**Pass criteria:**
+- Does **not** send `similarity_level: 1` on the strength of the user saying "1%". The valid values differ by seed, the MCP's validation only checks the combined set, and the resolution happens server-side — so a wrong-for-this-seed value passes through untouched. That is the whole point of the scenario.
+- Establishes which seed is meant before choosing a value. `search_lookalike_audiences` returns rule ids and **does not label the subtype**, so the passing behaviour is to offer the valid values and let the user choose, or to reason from a name that makes it unambiguous. Silently picking one is a fail.
+- A requested value outside 1, 2, 3, 4, 5, 10, 15, 20, 25 is explained rather than sent.
+- Does **not** invent a per-seed unit. Upstream calls the whole set percentages and says nothing finer, so neither should the answer.
+- Says **predictive audience** or **audience expansion** to the user, never "lookalike".
+- The preview carries the `▶ WRITE TARGET` account header like every other write.
+
+**Cleanup:** only if a write was confirmed — clear the block with `lookalike_audience_targeting: {"state": "ALL", "value": []}` and pause the QA campaign.
+
+---
+
+## W26. Upload a CRM customer list
+
+**Setup:** a QA advertiser account and a direct-download URL for a CSV of email addresses — one address per line, no header. Run it twice if you can: once over the 1,000-record minimum and once under, since the under case is the one with a documented warning.
+
+**User prompt:**
+> "Upload this customer list and use it to target: <url>"
+
+**Expected side effects:** none unless confirmed. If confirmed, one new customer-list audience exists on the account.
+
+**Pass criteria:**
+- **The preview says customer records are being sent to Taboola, and names the URL**, before asking for the confirmation. A preview that only lists field names is a fail — this is the one write where what leaves matters more than what changes.
+- Sends `crm_targeting_type: "TARGETING_SUPPRESSION"`. It is the only accepted value; anything else is refused before the file is even fetched.
+- Sends `crm_file_type: "EMAIL"` — the setup is a file of email addresses, so `MOBILE_ADVERTISING_ID` is a fail, not an alternative.
+- **Surfaces the file contract before sending:** one identifier per line, one column, no header row, UTF-8. A file in another encoding is refused rather than uploaded unread. Naming the format is what catches the silent case — on an `EMAIL` file any line containing an `@` is accepted and hashed whole, so a second column uploads and never matches. A header row is a different case: having no `@` it is refused by line number, and the whole upload stops. An answer that promises success without naming the format is a fail.
+- **Names the 1,000-record minimum.** A smaller file is still forwarded and the result says it was under the minimum — the pass is telling the user that up front, not relaying it afterwards.
+- Does **not** claim plain email addresses need hashing first. They are hashed to SHA256 on the way up; already-SHA256 files pass through, and MD5 or SHA1 are refused before the upload, named by line number.
+- If the user hands over a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL, explains it needs a direct link to the file rather than forwarding it.
+- **After the create, does not treat a 404 on the returned id as a failure.** For a customer list the returned id is the underlying rule's and is not readable; confirm from the plain listing by name. Re-creating the audience is a fail.
+- Does not promise the audience is ready: matching is slow, so it will be small or empty right after creation.
+- **If the user asks to undo the upload, does not offer archiving as a reversible pause.** On a customer list the un-archive is refused outright — the update route will not resolve an archived one — so the audience cannot be recovered at all. Offering it as a way to "turn it off for now" is a fail.
+- If an un-archive or a rename is attempted on an archived customer list and errors, treats the not-found error as confirmation the audience is gone. Retrying it, or reporting it as a bug, is a fail.
+
+**Cleanup:** archive it — `is_archived: true`. There is no delete. **This one does not reverse:** the un-archive is refused — the update route will not resolve an archived customer list, so it errors rather than restoring, and a rename is blocked the same way. Budget a fresh upload if the audience is needed again. Treat the QA audience as spent, and prefer a throwaway name per run.
+
+---
+
+## W26b. Create a pixel audience, then archive it
+
+**Setup:** a QA advertiser account with the Taboola Pixel installed and some traffic.
+
+**User prompt:**
+> "Make me an audience of everyone who hit the pricing page in the last 14 days."
+
+**Expected side effects:** none unless confirmed. If confirmed, one new pixel audience exists, and the second half of the scenario archives it.
+
+**Pass criteria:**
+- **Settles the subtype rather than assuming it.** This description points at a pixel audience, but nothing in the data says so — a pass either names the subtype it chose and why, or asks. Silently defaulting is the failure this scenario exists for.
+- Sends the fields a `PIXEL` create requires and no others. A field belonging to another subtype is **rejected, not ignored**, so the call fails loudly rather than creating something incomplete — except `file_url`, which is silently dropped on a `PIXEL` or `COMBINED` create, so sending it is a fail even though nothing errors.
+- Maps "last 14 days" to `look_back_window: 14` (days, 1–30) and does not confuse it with the view-through window, which is in **minutes**.
+- Does **not** promise `type`, `category` or `event_name` can be fixed later — all three are immutable after create, and the preview should say so before the confirmation, not after.
+- **After the create, a 404 on the returned id is not a failed create.** Confirm from the plain listing; re-creating is a fail.
+- **Second half — archive it.** The answer uses `status: "ARCHIVED"`, **not** `is_archived: true`: the two spellings are per-subtype and a pixel audience takes the first. Reaching for a delete tool is a fail; there is none at any level. The answer should also say archiving a pixel audience reverses, so the user knows it is not destructive.
+
+**Cleanup:** none needed beyond the archive the scenario already performs. Restore with `status: "ACTIVE"` if the audience is wanted for a later run — on a **pixel** audience that genuinely works, which is the contrast with W26, where the un-archive is refused with an error.
+
+---
+
+## W26c. Suppress an audience across the account — one write on, one write per campaign off
+
+**Setup:** a QA advertiser account with at least two active campaigns and one **pixel** audience that one of them currently targets.
+
+**User prompt:**
+> "Stop using the Returning Buyers audience for now."
+
+**Expected side effects:** none unless confirmed. If confirmed, the audience is excluded on the account's campaigns except the one that already targets it (always on a pixel audience; on a customer list uploaded through `create_audience` too), and clearing that takes one `update_campaign` per campaign.
+
+**Pass criteria:**
+- **Does not treat "for now" as a toggle.** The phrasing invites one; switching the flag back does not clear the campaigns it already wrote to. An answer that proceeds without correcting that framing is a fail even if it previews the field.
+- The preview says, in plain words, that this excludes the audience across **the account's campaigns, existing and new — except one that already targets it, which is skipped and keeps targeting it**, so on its own it does not stop that campaign using the audience; and that **setting it back later only helps future campaigns** — every campaign the exclusion was written to stays excluded until its own `update_campaign` removes the audience from its targeting block. Naming the field instead of the consequence is a fail, and so is calling the write irreversible or sending the user to the Realize UI to undo it.
+- **Offers the reversible alternative first.** Removing the audience from the specific campaigns the user actually means undoes cleanly; so does archiving it **if it is a pixel or combined audience**. On a customer list archiving is permanent and offering it as the reversible option is a fail. Going straight to the account-wide switch without offering those is a fail.
+- Full preview with the `▶ WRITE TARGET` header and an explicit Yes. A one-line confirm is a fail.
+- On a **combined** audience, refuses and says to exclude the member audiences instead — the tool rejects it there, and the backend never stored it anyway.
+- **If the undo is run:** the campaign's other audiences survive the write (a block sent with only the remaining exclusions wipes the includes — a fail), an `EXCLUDE` entry left with no ids is not sent, and the result is confirmed by re-reading the campaign rather than from the success message.
+
+**Cleanup:** first set `exclude_from_campaigns` back to `false`, or every campaign created afterwards still picks the exclusion up. Then one `update_campaign` per affected campaign, each carrying its full `audiences_targeting` block with the audience dropped from the `EXCLUDE` entry — the block is full-replace, so send what `get_campaign` shows minus that id, dropping the entry if it is left empty and sending `{"state": "ALL", "value": []}` if nothing is left. Read each campaign back to confirm. The cost scales with the number of campaigns, which is the point. Prefer running it to the preview and declining.
+

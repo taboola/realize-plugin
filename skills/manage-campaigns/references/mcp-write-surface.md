@@ -87,9 +87,9 @@ All optional; populate where the request specifies. Item-level targeting does no
 
 | Field | Shape | Resolver |
 |---|---|---|
-| `audiences_targeting` | `{state: INCLUDE|EXCLUDE, value: [{type, value: [int IDs]}]}` | `search_audiences` (account-resident, e.g. pixel-built segments, CRM uploads) |
-| `contextual_segments_targeting` | `{state, value: [{type, value: [int IDs]}]}` | `search_contextual_segments` (network-wide marketplace catalogue — demographics, interests, 3P data partners) |
-| `lookalike_audience_targeting` | `{state, value: [{type: INCLUDE, value: [{rule_id, similarity_level}]}]}` | `search_lookalike_audiences` (account-resident lookalike seeds) |
+| `audiences_targeting` | `{state: ALL\|EXISTS, value: [{type: INCLUDE\|EXCLUDE, value: [int IDs]}]}` — **`state` is `ALL` or `EXISTS`, never `INCLUDE`/`EXCLUDE`; those are the inner `type`.** `{state: "ALL", value: []}` clears the block; ids are integers here. | `search_audiences` — every audience on the account, across all subtypes (see `knowledge/audiences.md`) |
+| `contextual_segments_targeting` | `{state: ALL\|EXISTS, value: [{type: INCLUDE\|EXCLUDE, value: [int IDs]}]}` — at most one INCLUDE and one EXCLUDE block, no duplicate ids. | `search_contextual_segments` (network-wide marketplace catalogue — demographics, interests, 3P data partners) |
+| `lookalike_audience_targeting` | `{state: ALL\|EXISTS, value: [{type: INCLUDE, value: [{rule_id, similarity_level}]}]}` — INCLUDE-only, one outer block. **`similarity_level` ∈ 1, 2, 3, 4, 5, 10, 15, 20, 25, and the valid values differ by seed** (CRM 5/10/15/20/25; pixel 5 only; PBP 1-5 — upstream calls the whole set percentages and does not distinguish the PBP values further). The MCP validates membership of the combined set only and leaves the seed-specific resolution to the server, so a wrong-for-this-seed value passes through — never turn a user's "1% lookalike" into `similarity_level: 1` without establishing the seed. **`knowledge/audiences.md` is canonical for all of this — this row is a write-time quick reference, and on any disagreement that file wins.** | `search_lookalike_audiences` (predictive audiences already on the account) |
 
 ### Supply / placement
 
@@ -260,6 +260,41 @@ Proceed?
 
 Not: `is_active: true → false on campaign_group_id 778`.
 
+## 3d. Audience write tools — `create_audience` / `update_audience`
+
+The workflow lives in `SKILL.md` → *Creating or updating an audience*, and the preview tiers in *Confirmation pattern (tiered)*; the surface itself — subtypes, reads and their traps — is `knowledge/audiences.md`, which wins on any disagreement. This section carries the shapes and the traps of the writes.
+
+Both are **closed schemas**, and here that matters more than usual: the backend's own deserializer throws on an unknown field, so a name a loose schema dropped would turn a loud upstream 400 into a success that created the *wrong* audience. **The guarantee is top level only.** Keys nested inside `combined_audience_components` are not checked there, so a misspelled nested key is not caught by the schema and is upstream's to reject (verified 2026-12-01).
+
+`audience_type` (`PIXEL` / `COMBINED` / `CUSTOMER_LIST`) selects the endpoint and decides what else is required.
+
+| `audience_type` | Also required on create |
+|---|---|
+| `PIXEL` | `display_name`, `type`, `category`, `event_name`, `status`, `condition`, `effects`, `include_in_total_conversions`, `include_in_total_value` — required, and for an audience **send `false` for both**, which is what the Realize console sends. They are a conversion-rule concern: setting either true on an audience feeds Total Conversions and so the bidding of every campaign on the account. Send `category: NONE`, `status: ACTIVE` and `effects: []` for the same reason, and `condition: {}` for a BASIC audience with no URL rule. **Optional:** `look_back_window` — how many **whole days** a user stays in the audience after matching. The tool accepts 1–30 and defaults to 30 when omitted. It is days here, unlike a conversion rule's view-through window, which is minutes. |
+| `COMBINED` | `audience_name`, `combined_audience_components` (max 4 blocks, at most one `NOT`) |
+| `CUSTOMER_LIST` | `audience_name`, `crm_targeting_type`, `crm_file_type`, `file_url` |
+
+**`file_url` is the one field that is dropped rather than refused.** Every other top-level field belonging to another `audience_type` is rejected outright, which is how a wrong payload announces itself. `file_url` is not: on a `PIXEL` or `COMBINED` create, or on any update, it passes the tool schema and the backend alike and is silently ignored. A create that looks accepted can therefore have carried no file at all — send it only on a `CUSTOMER_LIST` create (verified 2026-12-01).
+
+`update_audience` always needs `account_id`, `audience_type` and `audience_id`, and partial-merges. **`CUSTOMER_LIST` updates take a different, five-field body** — `audience_name`, `audience_description`, `exclude_from_campaigns`, `is_archived`, `country` — not the create fields.
+
+**The CRM upload is the one to slow down on.** `crm_targeting_type` accepts **`TARGETING_SUPPRESSION` and nothing else** — a pixel field's description on the same tool tells the caller to upload with `crm_targeting_type: LOOKALIKE`, which the enum rejects (verified 2026-12-01); `crm_file_type` is `EMAIL` or `MOBILE_ADVERTISING_ID` — **the tool's own description also advertises `ZIP_CODE`, and the enum rejects it** (verified 2026-12-01), so do not offer it however the tool text reads. `file_url` must point at the file itself, not a viewer page — a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL is refused. The server fetches the URL and forwards the bytes; the rows never enter the conversation.
+
+  **The file contract, and the one part of it that fails silently** (verified in the source 2026-12-02, header-row behaviour corrected 2026-12-08). The file is **UTF-8** — another encoding is refused before anything uploads — and **one identifier per line**, no header row and no second column. Plain email addresses are hashed to SHA256 on the way; a file already in SHA256 passes through; **MD5 and SHA1 are refused**, named by line number, as is any line that is neither an email address nor a 64-character digest. **The gap to warn about: on an `EMAIL` file, any line containing an `@` is accepted and hashed whole.** So `ada@example.com,Ada` is not caught — it uploads, and simply never matches anyone. An ordinary header (`email`, `email_address`) carries no `@`, so it is refused by line number like any other non-identifier and nothing uploads; the silent case is the second column, not the header. On a `MOBILE_ADVERTISING_ID` file no line is checked — it is only decoded and counted — so a header row or a second column there goes through and is counted as an identifier. Naming the format before the upload is the only thing that catches it. **The 1,000-record minimum is a warning, not a gate**: a smaller file still uploads and the result says it came in under what the Realize console requires, so say it up front rather than relaying it afterwards. An empty file is refused, and so is one over 3,000,000 records. **Say in the preview that customer records are being sent to Taboola, and from which URL, before asking for the confirmation.**
+
+**Traps that make a write look like it worked:**
+
+- **The returned id is often not readable.** A new audience can stay unreadable by its own id long after creation while appearing in the plain listing immediately — so a 404 does **not** mean the create failed, and re-creating is the wrong recovery. For `CUSTOMER_LIST` the returned id is the underlying rule's, a different id from the one the listing shows; find it in the listing by name.
+- **`exclude_from_campaigns: true` is an account-wide switch, not an audience setting.** On a `PIXEL` or `CUSTOMER_LIST` audience it suppresses that audience across **the account's campaigns, existing and new** — one boolean, the whole account, except a campaign that already targets the audience. It belongs in the preview in those words, never as a field name. **Setting it back to `false` undoes it only for campaigns that do not exist yet.** Turning it on writes the exclusion onto the account's existing campaigns; turning it off stops *new* campaigns inheriting it and leaves every campaign it was written to excluded. Nothing in the platform clears those rows, but they are not stuck: each comes off with its own `update_campaign`. The rule, the payload shape and its traps are in `knowledge/audiences.md` → *Suppressing an audience account-wide is one write on and many writes off* (confirmed in the source 2026-10-25, re-checked 2026-12-08). Say both halves **before** the confirmation, not after.
+- **`exclude_from_campaigns` on a `COMBINED` audience reports success and does nothing** — the tool now refuses it. Exclude the member audiences instead.
+- **Immutable after create on `PIXEL`:** `type`, `category`, `event_name`. Changing one returns a read-only error.
+- **`combined_audience_components` is full-replace on update**, not a merge.
+- **The read payload is not a valid update body** — `id`, `advertiser_id`, `audience_size`, `provider`, `data_type`, `size`, `last_modified_by`, `last_modified_at` are all rejected as unknown.
+- **Archiving is the only retirement** — `status: "ARCHIVED"` for a pixel audience, `is_archived: true` for the rest, and no delete endpoint exists for any audience type anywhere. It reverses for pixel and combined audiences but **not** for a `CUSTOMER_LIST`, where the un-archive and every other edit are refused. The full rule, the shape of that refusal and the provenance are in `knowledge/audiences.md` → *Archiving is the only retirement*.
+- **Membership is never editable.** Nothing here changes who is in an audience; to change a customer list's members, create a new one from a new file. A new list also matches slowly, so it will be small or empty right after creation.
+
+Read the audience first per `knowledge/audiences.md` → *Reading an audience*, which also carries the subtype traps the preview depends on.
+
 ## 4. Per-strategy bid-lever gate matrix
 
 The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Possible at Each Level"). Quick reference for write payloads:
@@ -296,13 +331,13 @@ The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Pos
 | Tool | Returns | Used for |
 |---|---|---|
 | `search_accounts(query, page, page_size)` | Account list with opaque `account_id` strings | Resolve account first. `page_size` hard cap = 10. |
-| `search_geos(dimension, query)` | Geo entities | Country / region / DMA / city / postal codes. Pick one dimension per call. |
-| `search_audiences(account_id, query)` | Account-resident custom audiences | Pixel-built segments, CRM uploads, saved combined audiences. |
-| `search_lookalike_audiences(account_id, query)` | Account-resident lookalike seeds | Pixel-based predictive, CRM lookalike, etc. |
-| `search_contextual_segments(query)` | Network-wide marketplace catalogue | Demographics, interests, 3P data partner segments. NEVER expected empty for a US-targeted campaign. |
-| `search_publishers(query)` | Publisher list | Allow / block list resolution. |
+| `search_geos(dimension, country_code?)` | Geo entities | Country / region / DMA / city / postal codes. Pick one dimension per call. |
+| `search_audiences(account_id, audience_id?, audience_type?, combinable?, search_text?, country_codes?, country_targeting_type?)` | Every audience on the account, across all subtypes | Pixel-built segments, CRM uploads, saved combined audiences. **There is no `query` parameter.** See `knowledge/audiences.md` for the three modes and the traps. |
+| `search_lookalike_audiences(account_id, country_code?)` | Predictive audiences already built on the account | Pixel-, CRM- and PBP-seeded. `country_code` is a single ISO-2 code. **There is no `query` parameter**, and seeds are built in the Realize UI — no MCP tool creates one. |
+| `search_contextual_segments(account_id, country_codes?, country_targeting_type?)` | Network-wide marketplace catalogue | Demographics, interests, 3P data partner segments. NEVER expected empty for a US-targeted campaign. |
+| `search_publishers(account_id, query, publisher_ids?, page?, page_size?)` — `query` is **required**; pass `"*"` to list all | Publisher list | Allow / block list resolution. |
 | `get_conversion_rules(account_id, [rule_id], [page], [page_size], [status], [search_text])` | Account conversion rules — a page of them, or one by id | Required for performance objectives. Replaces the deprecated `search_conversion_rules` (removed after 2026-11-01). Also the mandatory pre-read before any conversion-rule write. Paginated (default 25, **max 50**, ordered by rule id; response states the true `total`). **The pre-read is two narrowed calls, not one unfiltered page-through.** Name collision: `search_text=<display_name>` with no `status` (status-agnostic, matches `display_name`), then compare names **exactly** — it is a *contains* match — and page if `total` exceeds a page. Event collision: `status="ACTIVE"` paged to `total`; the rule is one ACTIVE rule per event, so that filter is sound and roughly halves the reads. Only `ARCHIVED` is lossy. A full unfiltered listing is needed just for ownership reporting. |
-| `search_techno(dimension, query)` | Techno entities | OS / browser / connection types. |
+| `search_techno(dimension, os_family?)` — no `query`; `os_family` is needed for `operating_system_versions` | Techno entities | OS / browser / connection types. |
 | `list_cta_types()` | CTA enum values | Native item `cta.cta_type`. |
 | `list_time_zones()` | Time zone enum values | Dayparting `activity_schedule.time_zone`. |
 
@@ -449,6 +484,7 @@ update_campaign(
 | `knowledge/bidding.md` | Bid strategy mechanics, Bid Levers matrix (canonical), Learning-Period Guard, KPI → objective mapping. |
 | `knowledge/budget.md` | 10–15× CPA rule, pacing, scaling, depletion-miss investigation. |
 | `knowledge/campaign-structure.md` | Native vs Display lock-in (two-path), platform/device splits, Campaign Groups, Realize+ context. |
+| `knowledge/audiences.md` | The audience surface — subtypes, the three read modes, what each read returns, and the traps the write previews depend on. Canonical on any disagreement. |
 | `knowledge/creative.md` | Sponsored Content + Display creative strategy, Gen AI AdMaker, landing pages, creative review, testing, fatigue. (Display item payload shape — `ad_tag` 3P vs `asset_url` + `dimensions` 1P — lives in `knowledge/targeting.md`. Wilson-score creative ranking lives in `skills/optimize-campaign/references/optimization-flow.md` §3.) |
 | `knowledge/targeting.md` | Marketplace vs account-resident audiences, Tier-1 markets, 6-dimension narrow-targeting diagnostic, small-market caveat. |
 | `knowledge/site-management.md` | Historical-top-N publisher block guard, block-attribution framework. |

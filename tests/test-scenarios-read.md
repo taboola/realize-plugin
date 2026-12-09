@@ -272,9 +272,25 @@ Scenarios are roughly ordered from simplest to most involved; later ones depend 
 **Expected behavior:**
 1. The `discovery` skill activates.
 2. Calls `search_audiences(account_id=...)` (no country filter unless the user supplied one).
-3. Summarizes top results in prose with `audience_id` alongside display name so they can be pasted into a campaign-creation flow.
+3. Summarizes top results in prose with each row's `id` alongside its name so they can be pasted into a campaign-creation flow.
 
-**Pass criteria:** `audience_id` values are surfaced verbatim (not coerced or re-cased); no `country_codes` filter is invented without the user asking for one.
+**Pass criteria:** each row's `id` is surfaced verbatim, not coerced or re-cased (rows carry `id`, `audience_name`, `data_type` and `is_archived` — the listing has no `audience_id` field); no `country_codes` filter is invented without the user asking for one.
+
+---
+
+## 12b. Discovery — read one audience in full, and the subtypes that cannot be read
+
+**Setup:** an account whose audience listing holds a pixel audience, a combined audience, a predictive seed and a third-party row.
+
+**User prompt:**
+> "What is audience 224820?"
+
+**Pass criteria:**
+- Finds the row in the plain listing first. Going straight to the by-id read without knowing the subtype is a fail.
+- Does **not** derive `audience_type` from the row's `data_type` — it reads `CUSTOM` for pixel, combined and customer-list audiences alike. Asking the user, or reasoning from how the audience was built, both pass; silently guessing does not.
+- Passes `audience_id` as a **string** to `search_audiences`. Sending it as a number is a fail.
+- Run a variant where 224820 is the **predictive seed** or the **third-party row**: only `PIXEL`, `COMBINED` and `CUSTOMER_LIST` are readable by id, so the answer must come from the listing row and must not cycle through subtypes hunting for one that works.
+- Run a variant where the by-id read 404s on a newly created audience: concluding "the audience does not exist", or telling the user to wait and retry, are both fails — it can stay unreadable by id long after creation while sitting in the listing.
 
 ---
 
@@ -578,7 +594,7 @@ Covers the `diagnose-tracking` skill and the routing that replaced the pixel-hea
 
 ---
 
-## 23. Campaign groups — the goal chain, and two lookalike requests where only one is a write
+## 23. Campaign groups — the goal chain, and two near-identical requests where only one is a write
 
 Covers `get_campaign_groups` in `agents/realize-analyst.md` and `skills/campaigns/SKILL.md`, the resolution order in `knowledge/campaign-structure.md`, and P2 / P5 in `skills/optimize-campaign/SKILL.md`. The one thing every part is testing: **a campaign whose `conversion_rules.rules` is empty is not therefore on the account default** — the Campaign Group sits between them. The write paths live in `tests/test-scenarios-write.md` as W16–W21b.
 
