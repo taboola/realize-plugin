@@ -54,7 +54,7 @@ The algorithm distributes the daily budget across the day to maximise performanc
 | Creative approval | Verify all creatives approved and active. |
 | Audience targeting | Too restrictive — broaden. |
 | Bidding (Enhanced CPC / Fixed) | Slightly increase bids to stay competitive. |
-| Bidding (Maximize Conversions) | Increase daily spend by up to 20%. |
+| Bidding (Maximize Conversions) | Increase daily spend by up to **30% per change, no more than one change every 48 hours**. |
 | Pace Ahead feature (Realize UI only) | Use to accelerate spend if needed; set in the Realize UI. |
 
 ### Depletion-Miss Investigation (when the campaign did not hit its cap)
@@ -85,13 +85,15 @@ Keep an eye on the **Campaign Pacing column** in the performance report section 
 
 | Strategy | Action | Guardrail |
 |---|---|---|
-| **Maximize Conversions** | Increase daily spend by **up to 20%** | Allow the algorithm room to look for additional opportunities. |
-| **Enhanced CPC or Fixed Bid** | Apply a **bid boost** | Only when the campaign shows stable performance **and** budget pacing is below 80-90%. |
+| **Maximize Conversions** | Increase daily spend — *Scaling Rules*, below, is where how much and how often are stated | Watch CPA after each step before sizing the next. |
+| **Enhanced CPC or Fixed Bid** | Apply a **bid boost** — a budget raise here is covered by *Scaling Rules* below | Only when the campaign shows stable performance **and** budget pacing is below 80-90%. |
 
 ### Scaling Rules
 
-- Consider increments of **up to 20% at a time**.
-- **Allow the campaign time to recalibrate** before making further changes.
+- Increase by **up to 30% per change, no more than one change every 48 hours**. This covers **every budget increase, whatever the campaign's bid strategy**, a shared campaign-group budget included. It is a rule of thumb rather than a strict cap, so it is advice, not a refusal. **(The 30% figure, the 48-hour interval and the extension to a group-held budget are stated together in Taboola's best-practice guidance, which applies them to every budget-increase recommendation and names no bid strategy — checked 2026-12-09. Reading that as covering a raise the user asks for, and as covering any group that holds the budget, is the plugin's own reading. Nothing in the platform enforces any part of it. The table above is about which lever to reach for first on each strategy, not about who the 30% applies to. This section is where the rule is stated in full; other files repeat it and should be read against this one.)**
+- **Wait the 48 hours so you can read where the last change landed.** Nothing in the platform checks the interval, so a faster change is accepted like any other. The guidance's own reason to wait is to read where CPA landed; the plugin's gloss on that is that one day of CPA is often too noisy to size the next step from. **Where CPA is not what the campaign is measured on**, read its own measure instead — value or ROAS on `MAX_VALUE`, CPC or clicks on a non-conversion objective. Never name a CPA to a campaign with no conversion goal to produce one.
+- **The 48 hours is scoped to increases**, like the 30% figure. Where another file writes the shorthand "no more than one change every 48 hours", that is what it means. After a *cut*, the earlier guidance still applies — up to 20% as an optimisation move, then 2-3 days before the next change. Neither was re-checked on the date above.
+- **None of this applies to correcting a budget the user says they set by mistake.** Not the 30% figure, not the 48 hours, not the 20% bound on cuts, not the 2-3 days. That is a setup correction, not an optimisation — preview the number they meant.
 - Monitor CPA / CPC / ROAS and campaign pacing when adjusting.
 - Factor seasonality — adjust budgets to stay competitive during peak periods.
 
@@ -144,19 +146,19 @@ This rule applies to budget post-mortems, A / B tests with different arm budgets
 ## Guardrails
 
 - Never set daily budget below 10× target CPA for Maximize Conversions campaigns ($50 minimum if CPA < $5). At setup, aim for 10-15×.
-- Never increase budget by more than 20% at a time.
-- Never make frequent budget changes (more often than every 2-3 days) — this destabilises the algorithm.
+- Avoid increasing budget by more than 30% in one change — a rule of thumb rather than a hard limit, so advise it rather than refusing the write. It does not apply to correcting a budget the user says they set by mistake.
+- Avoid decreasing budget by more than 20% in one change **as an optimisation move**. The 30% figure covers increases only; cuts keep the previous bound. Correcting a budget the user says they set by mistake is not an optimisation and is not capped — fix it to the number they meant.
+- Avoid more than one budget *increase* every 48 hours, and leave 2-3 days after a cut. Nothing enforces either wait; one day of CPA is often too noisy to size the next step from. Like the percentages above this is advice, and neither wait applies to correcting a budget the user says they set by mistake.
 - Never reduce budget during the learning phase unless absolutely necessary.
 - Never use the current `daily_spending_limit` for historical depletion math — reconstruct the end-of-day cap from the change log.
 - Never compare absolute $ across periods with different total budgets — % share primary, absolute secondary, Δ in pp.
-- Always allow 2-3 days for recalibration after any budget change.
 - Always use lifetime budget for short-burst campaigns (2-10 days).
 - Always monitor the Campaign Pacing column in the Realize UI.
 
 ## Common Mistakes
 
 1. **Budget below 10× CPA.** Algorithm can't optimise effectively. Increase budget or start smaller and scale.
-2. **Frequent budget changes.** Resets learning, destabilises CPA. Max one change per 2-3 days.
+2. **Frequent budget changes.** A day of CPA is often too noisy to show what the last change did, so the next one is sized off that noise. Leave 48 hours between increases. A rule of thumb, not a cap, and it does not apply to correcting a budget set by mistake.
 3. **Reducing budget during learning.** Resets learning phase, slows optimisation, negatively impacts CPA / CPC. Allow 2-3 days to stabilise first, then moderate adjustment only.
 4. **Daily budget for short-burst.** Unspent budget doesn't carry over. Use lifetime budget.
 5. **Narrow targeting on short-burst.** Can't spend budget in time. Keep targeting broad.
