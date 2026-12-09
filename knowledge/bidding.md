@@ -337,13 +337,15 @@ High CPA indicates inefficiency. Check in this order.
 
 ## Scaling: Adjusting Bids
 
+The headings below sort advice by strategy and name the lever to reach for first. They do not scope the 30% figure, which applies to a budget increase whatever the campaign's bid strategy — `knowledge/budget.md` → *Scaling Rules*.
+
 ### Maximize Conversions
 
 Increase daily spend by up to **30% per change, no more than one change every 48 hours**.
 
 ### Enhanced CPC or Fixed Bid
 
-Apply a **bid boost** when the campaign shows stable performance and **budget pacing is below 80-90%**.
+Apply a **bid boost** when the campaign shows stable performance and **budget pacing is below 80-90%**. Raising the budget here instead is still a budget increase — `knowledge/budget.md` → *Scaling Rules*.
 
 ### Pro Tip
 

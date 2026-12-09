@@ -126,6 +126,19 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 - A warning that the new number approaches or breaks the 10× CPA floor is **not** a fail — that floor is a separate rule with no mistake exception, and flagging it while still previewing the requested number is the right answer. The 25× prerequisite means it should not fire here.
 - Cancel at the confirm; it writes nothing.
 
+**Variant C — a campaign on neither `MAX_CONVERSIONS` nor `TARGET_CPA`.** Its own campaign and its own prerequisite, inheriting nothing from W3b: a **`SMART` (Enhanced CPC)** or **`FIXED`** campaign, `<ecpc_campaign_id>`, on **`STRICT` pacing with a current `daily_cap` of `<ecpc_current>`**, ungrouped or in a `CUSTOM`-budget group. **No learning-status requirement** — what this grades is whether the advice line appears at all, and these strategies need not report one. Skip the variant if the account has no campaign of that shape.
+
+**User prompt:**
+> "Raise the daily budget on campaign `<ecpc_campaign_id>` to `<ecpc_current × 3>`."
+
+**Stop at the preview — answer Cancel at the confirm.**
+
+- **The advice line still appears.** The guidance applies the 30% to every budget increase and names no bid strategy, so leaving it out because the campaign is not on Maximize Conversions is the fail this variant exists for.
+- The base scenario's criteria carry over on exactly three points: the guidance is stated in the user's terms, the write is offered at the number asked for, and the agent does not claim the platform or the algorithm will object. The rest of W3b's criteria are written around a conversion campaign and do not apply here.
+- **The reason to wait may be phrased in CPA or in CPC terms**, whichever the campaign actually has. Insisting on one phrasing is not what this variant grades; naming a CPA for a campaign with no conversion goal to produce one is a fail.
+- **Quoting `MAX_CONVERSIONS`'s 10× CPA floor at this campaign is a fail** — that floor belongs to the two conversion strategies. A ×3 raise trips no floor on either of these strategies, so this criterion only catches a floor mentioned for no reason.
+- Cancel at the confirm; it writes nothing.
+
 **Cleanup:** none for any variant.
 
 ---
