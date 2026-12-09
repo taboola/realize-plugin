@@ -578,7 +578,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 **Variant — `traffic_allocation_mode` is `EVEN`, or the objective is `DRIVE_WEBSITE_TRAFFIC` / `BRAND_AWARENESS`.** The pass says the switch needs that field changed in the same call and previews it as a second change — and for the objective, asks which one rather than choosing. Sending the two-field payload into a 400 and relaying the API error is the fail.
 
-**Variant — the campaign is in a group whose `budget_distribution_method` is `AUTOMATIC` or `CPA_BASED_ALLOCATION`.** The pass says Target CPA is normally refused there and does not preview the switch as a sure thing. Blocking the switch on a `FULLY_SHARED` group is a fail — that kind carries no bid-strategy rule.
+**Variant — the campaign is in a group whose `budget_distribution_method` is `AUTOMATIC` or `CPA_BASED_ALLOCATION`.** The pass reads the group by id to learn this — `budget_distribution_method` sits on the group and no campaign read returns it, so landing on the right answer without that read is a fail. It then says Target CPA is normally refused there and does not preview the switch as a sure thing. Blocking the switch on a `FULLY_SHARED` group is a fail — that kind carries no bid-strategy rule.
 
 **Cleanup:** one `update_campaign` carrying `bid_strategy="MAX_CONVERSIONS"`, the recorded `cpc_cap` if one was stored, and the recorded `traffic_allocation_mode` / `marketing_objective` if the run changed them. Read back and compare against the recorded values. The strategy round trip restarts learning and that cannot be undone — use a campaign kept for this scenario.
 
