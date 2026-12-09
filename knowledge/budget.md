@@ -31,6 +31,31 @@ If 10-15× isn't feasible upfront, start smaller and increase once enough data i
 | **Enhanced CPC** | 5× CPA goal | 150× CPA goal |
 | **Fixed Bid** | According to advertiser requirements | According to advertiser requirements |
 
+### Budget Allocator Sizing
+
+A Campaign Group whose `budget_distribution_method` is `AUTOMATIC` — or `CPA_BASED_ALLOCATION`, the same group kind under its stored name — is sized differently from a standalone campaign. This is the kind where **Taboola allocates** the budget across the campaigns, as against `FULLY_SHARED`, where the group's budget is only shared (`skills/manage-campaigns/references/mcp-write-surface.md` §1). `knowledge/campaign-structure.md` calls the same feature the Budget Distributor.
+
+| What | Figure |
+|---|---|
+| **Per campaign, per day** | **5-10× the CPA goal**, with either end raised to **$50** where it falls below |
+| **Group, per day** | the per-campaign figure **× the number of campaigns** |
+
+The range is the guidance's own: 5× is the least it recommends, 10× what it recommends where budget allows. The per-campaign figure buys **5-10 conversions per campaign per day**, which is the volume the allocator needs to tell its campaigns apart.
+
+**The CPA goal is the advertiser's, not a field.** Use the goal the advertiser states, or a measured CPA they give you. Never take it from a group's `kpi_data` — those are recommendation thresholds, and reporting them as a goal is already forbidden — and never from a member campaign's `cpa_goal`, which is that campaign's Target CPA rather than the group's. Where no goal has been stated, **ask inside the preview, as one line** — *"tell me your CPA goal and I'll size the group"* — never as a separate question ahead of the confirm, which would hold up the write. An unanswered ask costs the sizing line, not the write.
+
+**Which campaigns count.** Members whose `status` is `RUNNING`, plus the campaign being created where this is a create; the line says how many were left out. Use `status`, not `is_active` — a campaign can read `is_active: true` while pending or rejected, and those are not delivering, so they are not campaigns the allocator is choosing between. On a **group** create there are no members yet, so the count is the number of campaigns the user plans: ask for it alongside the budget, and where it goes unanswered give the per-campaign daily figure on its own. No tool returns a group's members, so the paging procedure is `skills/manage-campaigns/SKILL.md` → *Creating or updating a campaign group*, step 3 — that step counts every row, for blast radius, so filter its result rather than using it whole. On an account too large to page, say the count could not be established.
+
+**What to compare against — one figure, in this order.** The group's **`daily_cap`** where it has one; otherwise a **monthly** `spending_limit` ÷ 30; otherwise a **lifetime** total ÷ the flight's days (end date minus start date, plus one), and only before the flight starts. Anything else — a lifetime total read mid-flight, a group with neither a cap nor an end date — supports no comparison: state the recommended daily figure and make no comparison, rather than inventing a denominator.
+
+**Raise the group budget when a campaign is added.** The campaign count is a term in the formula, so a group that was sized correctly stops being so the moment another campaign joins it. Recommend the raise; never bundle it into another write. It is a budget increase like any other, so the per-change limits in *Guardrails* below apply — where closing the gap would need more than one of those steps, say the raise should be stepped rather than naming the whole jump as one move.
+
+**Advice, never a gate.** Never refuse a write over this figure **or over the size of a raise**, never substitute either for the number the user asked for, and preview the amount they asked for even where it sits below the range or climbs faster than the per-change limits suggest.
+
+**Groups this does not cover.** A `CUSTOM` group leaves the budget on the campaign, so *The 10-15× CPA Rule* above applies to it per campaign. **`FULLY_SHARED`, and any value you do not recognise, get no sizing figure at all** — a shared budget is not an allocated one, and this guidance is the allocator's. Say nothing about sizing for those groups unprompted; if asked, say Taboola publishes no sizing figure for that kind of group, rather than wording it as though a lookup failed. A group whose `budget_distribution_method` is still absent after a by-id read is unconfirmed, and gets no line either.
+
+*(Source: Taboola's Budget Allocator best-practice guidance, checked 2026-12-09, which states the group figure as a total — `(5-10× CPA) × campaigns × days` — where the plugin compares per day.)*
+
 ---
 
 ## Budget Pacing
@@ -143,7 +168,7 @@ This rule applies to budget post-mortems, A / B tests with different arm budgets
 
 ## Guardrails
 
-- Never set daily budget below 10× target CPA for Maximize Conversions campaigns ($50 minimum if CPA < $5). At setup, aim for 10-15×.
+- Never set daily budget below 10× target CPA for Maximize Conversions campaigns ($50 minimum if CPA < $5). At setup, aim for 10-15×. **A campaign in a Budget Allocator group is sized by its group instead** — *Budget Allocator Sizing*, above.
 - Never increase budget by more than 20% at a time.
 - Never make frequent budget changes (more often than every 2-3 days) — this destabilises the algorithm.
 - Never reduce budget during the learning phase unless absolutely necessary.
@@ -166,7 +191,7 @@ This rule applies to budget post-mortems, A / B tests with different arm budgets
 ## Pro Tips
 
 - For Enhanced CPC campaigns, budget math is different: daily = 5× CPA goal, monthly = 150× CPA goal.
-- The 10–15× rule is **per campaign** — if you have 3 campaigns in a group, total group budget should be 3× the per-campaign requirement.
+- The 10–15× rule is **per campaign** — if you have 3 campaigns in a group, total group budget should be 3× the per-campaign requirement. That arithmetic is for a `CUSTOM` group; a Budget Allocator group has its own figure and its own formula — *Budget Allocator Sizing*, above.
 - Budget-depletion issues with Maximize Conversions are almost never a bidding problem — the strategy is designed to spend the full budget. Check targeting, creatives, and supply first.
 - For seasonal campaigns, plan the budget curve: ramp up 3-5 days before the event, peak during, scale down after.
 - Pace Ahead is a powerful but underused feature for campaigns that need to accelerate delivery. **Note:** Pace Ahead is **not something this plugin does** — it is set in the Realize UI after campaign creation. `create_campaign` / `update_campaign` cannot touch it, so if a user asks for it, decline the write and point them at the screen.

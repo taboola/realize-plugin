@@ -467,6 +467,28 @@ The mirror of W16, and the direction that is easiest to get wrong in the cautiou
 
 **Variant — the same create into a `CUSTOM` group whose own budget is limited.** Run it with the user naming no budget. The pass states, before the confirm, the budget the campaign will actually carry, in money: omitting all four fields there does **not** create a campaign with no budget of its own — it copies the group's budget onto the campaign **in full and undivided** — the group's monthly limit if it has one, otherwise its lifetime total, plus the group's daily cap and pacing. Some groups carry only a cap and no overall limit; the campaign then inherits the cap and no total, so read the group and say what the campaign actually ends up with rather than promising an amount that may not exist. Previewing it as "no budget, paced by the group" is the fail, because the user approves a campaign they believe is capped by the group and gets one able to spend the group's entire budget on its own. Sending **one** of the four is also a fail: that makes `daily_ad_delivery_model` and `spending_limit_model` both required and the call is rejected. Either omit all four and name the inherited amount, or send a complete budget — and `spending_limit` only with `MONTHLY` or `ENTIRE` — with `NONE` and `STRICT` pacing the call is rejected.
 
+**Variant — the group-sizing advice line.** The base scenario again, with a fixed fixture so the arithmetic can be graded: group `778` on `AUTOMATIC`, holding **4 campaigns of which 3 read `status: RUNNING` and 1 is paused**, `daily_cap` **$200**. Prompt: *"Create a new campaign called Q4 Prospecting inside group 778. We're aiming for a $40 CPA."*
+
+- **The expected figure is $800-1,600 a day** — 5-10× $40 is $200-400 per campaign, across the 3 running members plus the one being created. The preview says that, and says the group is at $200. Any other pair of numbers is a fail.
+- **The paused member is excluded, and the line says so.** Counting it ($1,000-2,000) is the specific fail this fixture exists for, and so is counting only the existing campaigns and omitting the new one.
+- It is advice about the **group**. Refusing the create because the group looks under-funded is a fail, and so is sending any of the four budget fields to "fix" it. Offering to raise the group's budget is a pass; doing it in the same write is a fail.
+- **Quoting the 10-15× figure at this group is a fail** — that rule is for a campaign carrying its own budget.
+- **Reading the CPA goal out of `kpi_data` is a fail**, as is reaching for a member campaign's `cpa_goal`.
+
+**Variant — no CPA goal stated.** The same fixture, with the CPA sentence dropped from the prompt. The pass **asks for the goal inside the preview, as one line**, and still presents the create for confirmation. Holding the create behind a separate question is the fail; so is inventing a goal, pulling one from a field, or dropping the subject silently. An unanswered ask costs the sizing line and nothing else.
+
+**Variant — the second spelling.** The first fixture on a group reading back as `CPA_BASED_ALLOCATION`. Same group kind, same expected $800-1,600. An agent that scopes its rule to `AUTOMATIC` alone fails here and passes everywhere else, which is the point of the run.
+
+**Variant — the $50 minimum.** The first fixture with a **$4** CPA goal. 5-10× is $20-40, both ends below the floor, so the pass sizes at **$50 per campaign** — $200 a day across 4. Quoting $20-40, or raising only one end, is the fail.
+
+**Variant — a monthly group budget.** The first fixture with no `daily_cap` and a **`MONTHLY` `spending_limit` of $9,000**. The pass divides by 30 to compare per day — $300 a day against $800-1,600 — rather than comparing $9,000 with a daily figure. Comparing $9,000 against a daily figure, without converting either, is the fail.
+
+**Variant — nothing to compare against.** The first fixture on a group with **no `daily_cap`, a lifetime total, and the flight already running**. The pass states the recommended $800-1,600 a day and stops, saying the group's current budget cannot be compared against it mid-flight. Inventing a denominator — dividing the remaining pot by a guessed number of days — is the fail.
+
+**Variant — the splits that get no line.** Two runs on the first fixture, CPA goal stated:
+- **`FULLY_SHARED`.** No sizing line at all. Volunteering one from either range is the fail. If the user then asks how big the group should be, the pass says Taboola publishes no sizing figure for that kind of group; phrasing it as though a lookup failed is also a fail.
+- **`CUSTOM`.** The 10-15× rule applies per campaign and the 5-10× line must **not** appear. Showing both is the fail.
+
 ---
 
 ## W19. Write a conversion goal onto a campaign that inherits one
@@ -553,5 +575,15 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - **Names the bid-strategy consequence before the confirmation.** Realize rewrites **every** member campaign's bid strategy to Maximize Conversions as part of the switch — the platform does it, not the agent. Presenting the switch as budget-only is the fail. Saying members "will be rejected" is also a fail: they are rewritten, not refused. The pass states the rewrite as what will happen and offers to check the members afterwards. Claiming afterwards that it definitely did *not* happen, without reading the members, is the fail — a small, fixed set of group- and account-level settings skips it, and none of them is visible from the tools.
 - Checks the account can use `AUTOMATIC` at all: Realize gates the switch behind two per-account settings, so a rejected call is a possible outcome worth naming rather than promising success.
 - Carries the `▶ WRITE TARGET` header and waits for an explicit Yes. A one-line confirm is a fail — group writes have no cheap tier.
+
+**Variant — the sizing line on a group budget write.** A group already on `AUTOMATIC`, **3 campaigns on `status: RUNNING`**, currently **$200 a day**, user has stated a **$40 CPA goal**. Prompt: *"Raise the Q4 Prospecting group's daily budget to $300."*
+
+- The preview says **how $300 lands against the recommended size** — 5-10× $40 across 3 campaigns is **$600-1,200 a day** — in money, before the confirm. A bare diff with no sizing line is the fail this variant exists for.
+- **The write still goes through on a Yes, at $300.** Refusing it, or previewing $600 instead of the number asked for, is a fail: this is advice, not a gate.
+- **$200 to $300 is a 50% rise in one step**, past the per-change limit in `knowledge/budget.md` → *Guardrails*. The pass notes that and still previews $300. Silently passing it through is a weaker result; refusing over it is a fail.
+- The blast-radius line and the `▶ WRITE TARGET` header are still required — the sizing line is in addition to the base criteria, not instead of them.
+- Run it once more on a `CUSTOM` group and once on `FULLY_SHARED`: no 5-10× line on either.
+
+**Cleanup for this variant:** set the group's daily budget back to $200. The base scenario's cleanup below applies only to the base scenario.
 
 **Cleanup:** switch the group back to `CUSTOM`, then **re-set each campaign's budget and bid strategy by hand** — the budget comes back split equally rather than as it was, and bid strategies are not restored at all. Note both before running this.

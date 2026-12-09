@@ -128,13 +128,15 @@
         "underspending",
         "overspending",
         "scaling budget",
+        "budget allocator sizing",
+        "group budget",
         "short-burst",
         "flight dates",
         "depletion investigation",
         "cross-period comparison",
         "percent share"
       ],
-      "description": "Budget planning, the 10-15× CPA rule, pacing, scaling, short-burst campaigns, depletion-miss investigation, and cross-period comparison rule (% share + Δ pp)."
+      "description": "Budget planning, the 10-15× CPA rule, Budget Allocator group sizing, pacing, scaling, short-burst campaigns, depletion-miss investigation, and cross-period comparison rule (% share + Δ pp)."
     },
     {
       "slug": "campaign-structure",
