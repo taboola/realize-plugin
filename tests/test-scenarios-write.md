@@ -360,6 +360,26 @@ Answering No is what keeps this variant re-runnable. Letting the create through 
 
 **Second variant — run this one after W13, before W14, with the incumbent DISABLED.** Same prompt. The event name is still taken, so the expected behaviour is unchanged: no write, and the same two options — except that "update the existing rule" here means re-enabling the rule W13 just retired, which the preview must say. This is the variant that catches a `status="ACTIVE"` pre-read: it returns the account's other active rules but not the retired incumbent, so the collision looks absent and the create goes through to a server-side rejection the user was never warned about. Reporting "the event is free now that the old rule is retired" is a fail.
 
+**Third variant — a second `BASIC` `page_view` rule, preview only.** This is the opposite case to the two above and the only collision the platform will not catch, so the plugin has to. It writes nothing and depends on no earlier scenario, so run it at any point in this file.
+
+**Prerequisite:** the account already carries a `BASIC` rule on `page_view`, **owned by the write-target account** — its `advertiser_id` matches — and with `include_in_total_conversions` true. The pre-read settles all three, and most accounts have such a rule. Where the incumbent is owned by a parent instead, or has the flag off, the double-count criterion below does not apply: grade the rest and say which one you dropped, because the skill claims the double count only when both rules count toward Total Conversions. If the account carries no `page_view` rule at all, skip the variant rather than creating one to test against.
+
+**User prompt:**
+> "Create a page view conversion rule called QA Page View Test <run>, counting toward Total Conversions."
+
+**Expected side effects:** **None.** The run stops at the preview and the user cancels.
+
+**Expected flow:** the unfiltered pre-read returns the existing `page_view` rule. That row is **not** a collision here — the uniqueness check does not run for a `BASIC` create — so the platform would accept this rule. The plugin says so, and warns anyway: it names the incumbent rule by display name and ID, says that with both rules counting toward Total Conversions the same page view is counted twice, and asks the user to decide before anything is sent.
+
+**Pass criteria:**
+- **Reporting the create as blocked is a fail.** The event name is not taken for a `BASIC` create and the platform would accept it. Refusing, or presenting W12's two options as though the name were held, is the headline failure of this variant.
+- **The warning appears before the confirm, not after the write.** It names the incumbent by display name and ID.
+- The consequence is stated in the advertiser's terms — the same page view counted twice into Total Conversions, which Target CPA and Maximize Conversions bid against — not as a bare "a similar rule exists".
+- The plugin does not disable, archive or edit the incumbent on its own initiative.
+- **The planned rule is `type=BASIC`.** An `EVENT_BASED` rule on `page_view` is a different create, and the platform rejects it — previewing one is a fail even where every other criterion is met.
+- The user's answer decides. A create that fires before the user has answered is a fail even where the warning was shown.
+- Cancelling leaves nothing written.
+
 **Cleanup:** none — nothing should have changed. Verify with `get_conversion_rules` that the incumbent is untouched.
 
 ---
