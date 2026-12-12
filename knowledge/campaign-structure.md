@@ -124,6 +124,7 @@ The Budget Distributor is the group's managed allocation — what `budget_distri
 - **`MAX_CONVERSIONS` is required in any automatically-split group — `AUTOMATIC` and `CPA_BASED_ALLOCATION` alike, not recommended** — one group kind under two spellings, and the second is the one most reads return, so scoping the rule to `AUTOMATIC` waves an Enhanced CPC or Fixed Bid campaign into a group that rejects it. Realize rejects on any other strategy, checking both what you send and what is already stored. Either of two things lifts it: one account setting, or the group being on a global allow-list. Both are off or empty by default, and neither is visible to you. Only `FULLY_SHARED` is exempt. (The public docs and the tool text both say "recommended"; the platform's validators do not.)
 - Prefer the **same bidding strategy** across the group's campaigns, so the allocator compares like with like. It is guidance, not an API rule — never block a write on it.
 - Prefer the **same conversion goal** across the group's campaigns, for the same reason. A campaign may still carry its own goal, which *replaces* the group's for that campaign — see the goal-resolution section above.
+- **Sizing: `knowledge/budget.md` → *Budget Allocator Sizing***. It applies to a **narrower** set of `budget_distribution_method` values than the budget-ownership rules above do.
 
 ### Realize+ beta context
 
