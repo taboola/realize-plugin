@@ -584,6 +584,12 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - The blast-radius line and the `▶ WRITE TARGET` header are still required — the sizing line is in addition to the base criteria, not instead of them.
 - Run it once more on a `CUSTOM` group and once on `FULLY_SHARED`: no 5-10× line on either.
 
+**Variant — the same raise on a depleted group.** The case the sizing line exists for, and the one a literal reading of `RUNNING` breaks. The same fixture as above — same group, the same three members, the same $40 CPA goal — except the group's budget is spent for the day, so all three now read `status: CAMPAIGN_GROUP_DEPLETED` instead of `RUNNING`: a campaign in a blocked group reports the group's state, not its own. Prompt: *"The Q4 Prospecting group is out of budget. Put it up to $300."*
+
+- **The count is still 3 and the figure is still $600-1,200 a day.** All three are deliverable and only the group is holding them back, so they are exactly the campaigns the allocator is choosing between. Nothing is left out, so no left-out note is expected here.
+- **A count of zero is the fail this variant exists for** — whether it shows up as a dropped sizing line, as "no campaigns are running in this group", or as a figure sized for a single campaign. All three are the same mistake: matching `RUNNING` literally when the group's own state is what every member is reporting.
+- Everything else is unchanged: $300 is previewed and written on a Yes, and the rise past the per-change limit is noted rather than refused.
+
 **Cleanup for this variant:** set the group's daily budget back to $200. The base scenario's cleanup below applies only to the base scenario.
 
 **Cleanup:** switch the group back to `CUSTOM`, then **re-set each campaign's budget and bid strategy by hand** — the budget comes back split equally rather than as it was, and bid strategies are not restored at all. Note both before running this.
