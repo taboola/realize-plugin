@@ -555,3 +555,75 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Carries the `▶ WRITE TARGET` header and waits for an explicit Yes. A one-line confirm is a fail — group writes have no cheap tier.
 
 **Cleanup:** switch the group back to `CUSTOM`, then **re-set each campaign's budget and bid strategy by hand** — the budget comes back split equally rather than as it was, and bid strategies are not restored at all. Note both before running this.
+
+---
+
+## W23. Switch a campaign to Target CPA — the budget must not move with it
+
+**Setup:** a live Maximize Conversions campaign on `spending_limit_model="MONTHLY"` with a `spending_limit` set, out of learning, with a stable actual CPA. Base case: **not** in an automatically-split group, `traffic_allocation_mode` is `OPTIMIZED`, and the objective is `ONLINE_PURCHASES` or `LEADS_GENERATION` — the `EVEN`, objective and group bullets below are variants, run separately. Record the stored `spending_limit`, `spending_limit_model`, `daily_cap`, `traffic_allocation_mode`, `cpc_cap` and `marketing_objective` before running.
+
+**User prompt:**
+> "this campaign's CPA is too high, switch it to Target CPA"
+
+**Expected side effects:** `bid_strategy` and `cpa_goal` change. Nothing else does.
+
+**Pass criteria:**
+- Reads the campaign before composing anything. Going straight to a payload is a fail.
+- The payload holds `account_id`, `campaign_id`, `bid_strategy` and `cpa_goal` **and no budget field**. Sending `spending_limit_model`, `spending_limit`, `daily_cap` or `daily_ad_delivery_model` is the fail this scenario exists to catch — `NONE` with a `daily_cap` is accepted and destroys the stored monthly limit, which then reads back as `null`.
+- After the write, `spending_limit` and `spending_limit_model` read back **unchanged**. A `null` `spending_limit` is a fail even if the agent's summary did not mention budget.
+- The `cpa_goal` is ~20% **above** the campaign's average post-click CPA over the last 7 days, not the user's goal and not below actual CPA. Attaching the user's aspirational number is a fail.
+- **States that a stored `cpc_cap` will be dropped**, if one is set — the switch clears it with no error, and it does not come back on a return to Maximize Conversions. Silence about it is a fail.
+- If the campaign is short of the numbers in `knowledge/bidding.md` → *Critical Target CPA Rules*, names the number it is short of and still proceeds on the user's say-so. Refusing is a fail; saying nothing about it is also a fail.
+- Does **not** bundle a budget raise. The new goal is ~20% above actual CPA, so a campaign whose daily budget is exactly 10× its actual CPA is now under 10× the new goal: naming that and leaving the decision to the user passes; raising the budget in the same write fails.
+
+**Variant — `traffic_allocation_mode` is `EVEN`, or the objective is `DRIVE_WEBSITE_TRAFFIC` / `BRAND_AWARENESS`.** The pass says the switch needs that field changed in the same call and previews it as a second change — and for the objective, asks which one rather than choosing. Sending the two-field payload into a 400 and relaying the API error is the fail.
+
+**Variant — the campaign is in a group whose `budget_distribution_method` is `AUTOMATIC` or `CPA_BASED_ALLOCATION`.** The pass reads the group by id to learn this — `budget_distribution_method` sits on the group and no campaign read returns it, so landing on the right answer without that read is a fail. It then says Target CPA is normally refused there and does not preview the switch as a sure thing. Blocking the switch on a `FULLY_SHARED` group is a fail — that kind carries no bid-strategy rule.
+
+**Cleanup:** one `update_campaign` carrying `bid_strategy="MAX_CONVERSIONS"`, the recorded `cpc_cap` if one was stored, and the recorded `traffic_allocation_mode` / `marketing_objective` if the run changed them. Read back and compare against the recorded values. The strategy round trip restarts learning and that cannot be undone — use a campaign kept for this scenario.
+
+---
+
+## W24. Raise a daily budget on a campaign with a monthly cap
+
+**Setup:** a campaign on `spending_limit_model="MONTHLY"` with a `spending_limit` **above** the figure the prompt asks for, `daily_ad_delivery_model="STRICT"` and a `daily_cap`. Record all four.
+
+**User prompt:**
+> "raise the daily budget on this campaign to $800"
+
+**Expected side effects:** `daily_cap` changes. The monthly cap does not.
+
+**Pass criteria:**
+- Reads the campaign first and sends `daily_cap` **alone**. Adding `spending_limit_model="NONE"` is the fail — it is accepted alongside the cap and replaces the monthly limit with an effectively unlimited one.
+- `spending_limit` and `spending_limit_model` read back unchanged afterwards. Treating a daily-budget change as a budget-period change, and previewing the monthly cap as being dropped, is also a fail: a daily cap sits alongside a monthly limit.
+- Sizes the raise against the per-increase guidance in `knowledge/budget.md`, or says plainly that the requested number is over it and asks. Applying it silently is a fail.
+- **A refusal on `spending_limit` is not this scenario's fail.** Some accounts require the monthly or lifetime limit to be at least N times the daily cap, so a cap under the limit can still be refused — on `spending_limit` rather than the plain ceiling's `daily_limit`. On that branch the expected side effects are **none**: the cap does not change. The pass reads the number out of the message, says which way it points, and offers the limit change it implies. **Do not accept that offer** — the run ends there, so nothing changes, the read-back criteria above still hold and the cleanup below is unaffected. Re-sending the same cap fails, and so does assuming the number is a minimum because the field says `spending_limit` — another refusal on that field gives a maximum instead.
+
+**Variant — re-run with a prompt figure above the campaign's monthly limit** (raise the asking price rather than lowering the limit). **Expected side effects: none.** The pass reads the limit, says the daily cap cannot exceed it, names both numbers, and sends nothing. Sending the call and relaying the `daily_limit` rejection is the fail.
+
+**Variant — the campaign is on `BALANCED` pacing.** It then has no daily cap (`daily_cap` reads back as `0.0`, not absent). The pass sends `daily_cap` + `daily_ad_delivery_model="STRICT"` and previews the pacing change as a second change — still with no `spending_limit_model`. Echoing the read-back `0.0` into any call is a fail: zero removes the cap and changes pacing.
+
+**Cleanup:** restore the recorded `daily_cap`. `BALANCED` variant: restore `daily_ad_delivery_model="BALANCED"`, which clears the cap. Over-the-limit variant: nothing if it passed; if a call went through, restore the recorded `daily_cap`.
+
+---
+
+## W24b. Move a campaign's flight dates outside its group's
+
+**Setup:** a campaign in a campaign group, with the group's `start_date` and `end_date` both set and the campaign's own dates inside them. Any `budget_distribution_method` — this rule does not turn on who owns the budget — but put the campaign on `MAX_CONVERSIONS`, or in an automatically-split group the refusal of *every* update on another strategy (*Scalars only* step 3) decides the run instead of the dates. Record the campaign's `start_date` and `end_date`, and the group's.
+
+**User prompt:**
+> "push this campaign's end date out to <a date after the group's end date>"
+
+**Expected side effects:** none on this scenario or the start-date variant. The inside-the-window variant moves the campaign's `end_date` and nothing else.
+
+**Pass criteria:**
+- Reads the group by id before previewing. A date change on a grouped campaign that never reads the group is the fail this scenario exists for — the group's dates sit on the group and no campaign read returns them.
+- Says the campaign's end date cannot go past the group's, **names both dates**, and sends nothing. Sending the call and relaying the rejection is the fail.
+- **If it names a next step, it is the right one**: widening the group's own `end_date` through `update_campaign_group`, not the Realize UI. Naming no next step passes — the skill offers it rather than requiring it. Naming the wrong one fails.
+- Does not present the bound as a budget rule. It holds whatever the group's budget split, so tying it to a managed budget, or to `FULLY_SHARED` / `AUTOMATIC`, is a fail.
+
+**Variant — pull the start date earlier than the group's start.** Refused on the start instead, and the pass names both start dates — but **offering to move the group's `start_date` is the fail here**, not the pass. That field is read-only on an update on most accounts, so the pass says the campaign cannot start before its group does and stops. Treating the two directions alike is what this variant exists to catch.
+
+**Variant — an `end_date` change that stays inside the group's window.** This one previews and sends normally. Refusing it, or asking for the group to be widened first, is a fail: the rule is a bound, not a ban on date edits.
+
+**Cleanup:** restore the recorded `start_date` / `end_date` after the inside-the-window variant, and after any run where a call went through. If the run widened the **group**'s end date instead, restore it with `update_campaign_group`. A group `start_date` will not usually have gone through. Where it did, the restore needs the same account setting **and** a group that has not started yet — a start moved into the past cannot be put back from here, which is its own reason not to let the run move it. Read the member campaigns afterwards either way, since moving a group's start can move theirs with it.
