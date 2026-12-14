@@ -305,7 +305,7 @@ Route by bidding strategy.
 
 ### Maximize Conversions
 
-1. Ensure you are not making frequent changes (especially to budget). Increase by up to **30% per change, no more than one change every 48 hours**; as an optimisation move, decrease by no more than **20% in one change**, then leave 2-3 days before the next. The 30% figure is a scaling rule for increases and says nothing about cuts, so the 20% bound still governs them. See `knowledge/budget.md` → *Scaling Rules*.
+1. Ensure you are not making frequent changes (especially to budget) — this one is not a Maximize Conversions check, it applies on every bid strategy. Increase by up to **30% per change, no more than one change every 48 hours**; as an optimisation move, decrease by no more than **20% in one change**, then leave 2-3 days before the next. The 30% figure is a scaling rule for increases and says nothing about cuts, so the 20% bound still governs them. See `knowledge/budget.md` → *Scaling Rules*.
 2. Make sure **SpendGuard is not disabled**, and that Custom Rules are aligned with real KPIs to protect against underperforming sites or ads.
 3. If no Custom Rules exist, **manually review the site report** and block underperforming sites. Also manually review the ad report, pause underperforming ads, and add new ads.
 4. **Review ads** — look for high-CTR / high-spend ads with post-click underperformance. Check whether messaging is misleading or over-promising.
@@ -360,7 +360,7 @@ Consider using the **Performance Simulator** (if eligible) to identify potential
 - Never make frequent campaign changes during the learning phase — this resets learning and worsens performance.
 - Never reduce budget aggressively during learning — moderate adjustments only, and only if absolutely necessary.
 - Never judge CPA performance in the first 2-4 days — this is normal learning volatility.
-- Avoid increasing budget by more than 30% in one change, or more than one increase every 48 hours — a rule of thumb rather than a hard limit, and it does not apply to correcting a budget the user says they set by mistake. See `knowledge/budget.md` → *Scaling Rules* for the source and the date it was checked.
+- Avoid increasing budget by more than 30% in one change, or more than one increase every 48 hours — a rule of thumb rather than a hard limit, and it does not apply to correcting a budget the user says they set by mistake. See `knowledge/budget.md` → *Scaling Rules* for where the numbers come from.
 - Avoid decreasing budget by more than 20% in one change **as an optimisation move**. The 30% figure is a scaling rule for increases and says nothing about cuts, so the previous bound still governs them. Correcting a budget the user says they set by mistake is not an optimisation and is not capped.
 - Never recommend per-item / per-creative bid changes — they don't exist on any Realize bid strategy.
 - Never recommend per-publisher bid moves on Maximize Conversions / Target CPA / Maximize Value — only block / unblock / whitelist.

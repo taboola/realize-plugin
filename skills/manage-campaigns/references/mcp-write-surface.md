@@ -22,7 +22,7 @@ Optional but commonly-set scalars:
 | Field | Type | Used for |
 |---|---|---|
 | `spending_limit` | currency | The cap amount. Required when `spending_limit_model=MONTHLY` (monthly cap) or `spending_limit_model=ENTIRE` (lifetime / flight total). For daily-only caps, use `spending_limit_model="NONE"` plus `daily_cap` instead — see the Maximize Conversions example below. |
-| `daily_cap` | currency | Daily spend ceiling. Pairs with `spending_limit_model="NONE"` + `daily_ad_delivery_model="STRICT"`. |
+| `daily_cap` | currency | Daily spend ceiling. On a **create**, pairs with `spending_limit_model="NONE"` + `daily_ad_delivery_model="STRICT"`. On an update it stands on its own — see the row above and `skills/manage-campaigns/SKILL.md` step 5. |
 | `cpc` | currency | Bid. **Valid only on `bid_strategy=SMART` (Enhanced CPC) or `bid_strategy=FIXED`.** Reject the payload on `TARGET_CPA` / `MAX_CONVERSIONS` / `MAX_VALUE`. |
 | `cpa_goal` | currency | Target CPA. **ONLY valid when `bid_strategy=TARGET_CPA`.** Reject otherwise. |
 | `cpc_cap` | currency | Optional ceiling on per-click cost. **Valid only on `bid_strategy=MAX_CONVERSIONS`** (last-resort lever; sending it on `TARGET_CPA` / `MAX_VALUE` / `SMART` / `FIXED` returns API 400). See `knowledge/bidding.md` "Bid Ceiling for Maximize Conversions". |
@@ -30,7 +30,7 @@ Optional but commonly-set scalars:
 | `start_date`, `end_date` | ISO date | Flight dates. Optional `end_date` means always-on. |
 | `tracking_code` | string | UTM scheme / tracking parameters appended to outbound URLs. |
 | `comments` | string | Internal notes — link to source plan / ticket. |
-| `daily_ad_delivery_model` | enum | `BALANCED` (default — smooths spend across the day; forbids `daily_cap`) / `STRICT` (tight daily pacing; **required when `daily_cap` is set**). Matches `skills/manage-campaigns/SKILL.md`. |
+| `daily_ad_delivery_model` | enum | `BALANCED` (default — smooths spend across the day; refuses a `daily_cap` sent in the same call) / `STRICT` (tight daily pacing; send it **with** `daily_cap`). **On an update**, a cap sent with no pacing value at all is accepted and the platform switches the campaign to `STRICT` itself — `skills/manage-campaigns/SKILL.md` step 5 owns that case. On a create it is required alongside any budget field. Matches that file. |
 | `traffic_allocation_mode` | enum | Defaults to algorithm-driven. |
 | `pricing_model` | enum | `CPC` (standard) or `VCPM` (Display only — locks campaign as Display at create time). See `knowledge/creative.md` for the two-path Native-vs-Display lock-in rule. |
 | `is_active` | boolean | **Always `false` on initial create.** Flipped to `true` only after the activation gate (see *Create-with-launch flow* in SKILL.md). |
@@ -154,7 +154,7 @@ Use to edit any campaign field after creation. Common patterns:
 | Intent | Field(s) to update |
 |---|---|
 | Pause / resume campaign | `is_active` |
-| Change daily budget | `daily_cap` (with `spending_limit_model="NONE"` + `daily_ad_delivery_model="STRICT"`) |
+| Change daily budget | `daily_cap` alone; add `daily_ad_delivery_model="STRICT"` when it is the campaign's first cap. **Do not send `spending_limit_model`** unless the user asked to change the budget period — `NONE` would do exactly that. See `skills/manage-campaigns/SKILL.md` step 5. |
 | Move budget cadence to monthly | `spending_limit_model="MONTHLY"` + `spending_limit` (monthly cap amount) |
 | Move budget cadence to lifetime / entire flight | `spending_limit_model="ENTIRE"` + `spending_limit` (total amount) |
 | Block / unblock a publisher | `publisher_targeting` (full block-list — pass the new INCLUDE/EXCLUDE set) |
@@ -327,7 +327,7 @@ create_campaign(
   branding_text="<brand>",
   spending_limit_model="NONE",            # enum: NONE | MONTHLY | ENTIRE — daily cap uses NONE + daily_cap below
   daily_cap=<daily_cap_currency>,         # 10–15× CPA goal at setup, ≥ 10× once stable
-  daily_ad_delivery_model="STRICT",       # required when daily_cap is set
+  daily_ad_delivery_model="STRICT",       # send alongside daily_cap
   bid_strategy="MAX_CONVERSIONS",
   pricing_model="CPC",
   conversion_rules={"rules": [{"id": <resolved_rule_id_int>}]},
@@ -345,7 +345,7 @@ update_campaign(
   cpa_goal=<currency>,                    # ~20% above the stable actual CPA measured during Maximize Conversions, then step down (see knowledge/bidding.md)
   spending_limit_model="NONE",            # daily cap uses NONE + daily_cap (same pattern as MAX_CONVERSIONS above)
   daily_cap=<10–15× cpa_goal>,            # 10–15×/day at setup, ≥ 10× once stable — same floor as MAX_CONVERSIONS
-  daily_ad_delivery_model="STRICT",       # required when daily_cap is set
+  daily_ad_delivery_model="STRICT",       # send alongside daily_cap
 )
 ```
 

@@ -251,9 +251,9 @@ Route by bidding strategy.
 
 | Strategy | Primary checks |
 |---|---|
-| Maximize Conversions | Frequent budget changes? (Up to 30% per increase / no more than one change every 48 hours.) SpendGuard disabled? Custom Rules misaligned with real KPIs? Run dimensional drill-down for ad-level post-click underperformance. |
+| Maximize Conversions | SpendGuard disabled? Custom Rules misaligned with real KPIs? Run dimensional drill-down for ad-level post-click underperformance. |
 | Enhanced CPC / Fixed Bid | Bid too restrictive? Run supply-side check and review auction insights for bid competitiveness. |
-| All strategies | Audience too restrictive? External factors (seasonality, market trends, competitive activity)? |
+| All strategies | Frequent budget changes? (Up to 30% per increase / no more than one change every 48 hours.) Audience too restrictive? External factors (seasonality, market trends, competitive activity)? |
 
 ### 7.2 Low CVR (CPA acceptable)
 
