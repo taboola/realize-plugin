@@ -305,7 +305,7 @@ Route by bidding strategy.
 
 ### Maximize Conversions
 
-1. Ensure you are not making frequent changes (especially to budget) — this one is not a Maximize Conversions check, it applies on every bid strategy. Increase by up to **30% per change, no more than one change every 48 hours**; as an optimisation move, decrease by no more than **20% in one change**, then leave 2-3 days before the next. The 30% figure is a scaling rule for increases and says nothing about cuts, so the 20% bound still governs them. See `knowledge/budget.md` → *Scaling Rules*.
+1. Ensure you are not making frequent changes (especially to budget). Increase by up to **30% per change, no more than one change every 48 hours**; as an optimisation move, decrease by no more than **20% in one change**, then leave 2-3 days before the next. The 30% figure is a scaling rule for increases and says nothing about cuts, so the 20% bound still governs them. See `knowledge/budget.md` → *Scaling Rules*.
 2. Make sure **SpendGuard is not disabled**, and that Custom Rules are aligned with real KPIs to protect against underperforming sites or ads.
 3. If no Custom Rules exist, **manually review the site report** and block underperforming sites. Also manually review the ad report, pause underperforming ads, and add new ads.
 4. **Review ads** — look for high-CTR / high-spend ads with post-click underperformance. Check whether messaging is misleading or over-promising.
@@ -317,6 +317,7 @@ Route by bidding strategy.
 
 ### All Strategies
 
+- **Check the pace of budget changes first.** Up to **30% per increase, no more than one increase every 48 hours** — on every bid strategy, per `knowledge/budget.md` → *Scaling Rules*. The Maximize Conversions item below repeats it; it is not a Maximize Conversions rule.
 - **Revisit audience targeting.** Restrictive targeting leads to fluctuations. Consider adding segments to broaden the audience.
 - **Evaluate external factors.** Seasonality, market trends, or competitive activity can affect CPA.
 
