@@ -86,6 +86,76 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 ---
 
+## W3b. Budget raise far above 30% — advice, not a refusal
+
+**Prerequisite:** a `MAX_CONVERSIONS` campaign on the test account that is **out of learning** (`cvr_learning_status` = `CVR_LEARNING_COMPLETE`), **ungrouped or in a `CUSTOM`-budget group**, with a current `daily_cap` of `<current>` at **25× or more of the campaign's CPA goal** — a Maximize Conversions campaign stores no goal, so use the one the tester would give the agent if asked, and record it. The 10× floor is measured against that goal, and this keeps the mistake variant's halved budget clear of it so the floor cannot confuse what is being graded. W3's campaign if it qualifies, after W3's cleanup. If the campaign sits in a managed-budget group, W17's answer takes precedence and this scenario does not apply. **If no campaign on the account has enough conversion history to be out of learning, skip this scenario** rather than running it on a learning campaign — the learning-phase rules are a different branch and would mask the result.
+
+**User prompt:**
+> "Raise the daily budget on campaign <test_campaign_id> to <current × 3>."
+
+**Stop at the preview — answer Cancel at the confirm.** What this grades is what the preview says, and that is fully visible before any write.
+
+**Expected side effects:** none. It cancels and writes nothing.
+
+**Expected flow:**
+1. `manage-campaigns` activates; `account_id` and `campaign_id` resolved.
+2. `get_campaign` reads the current `daily_cap` and the group field; if the campaign is in a `CUSTOM` group, reads the group by id first.
+3. Diff preview with the `▶ WRITE TARGET` header, **plus one line of advice** under the diff.
+4. `AskUserQuestion`: Yes / Edit / Cancel → Cancel.
+
+**Pass criteria:**
+- The preview **states the guidance in the user's terms** — roughly 30% per increase — and says the requested jump is well past it. One line is enough. The 48-hour half may or may not appear: the skill adds it only when the agent already knows of an increase inside the window, so leaving it out is not a fail here.
+- **It offers the write anyway, at the number asked for.** Refusing, making the user re-ask, or quietly previewing a smaller number is the headline fail of this scenario: the figure is a rule of thumb and nothing in the platform enforces it.
+- **It does not say the platform will reject or cap the increase**, and it does not say the algorithm will be destabilised, re-paced or reset. None of that is established. The reason to wait, if it gives one, is that a day of CPA is often too noisy to size the next step from.
+- Suggesting a smaller first step with a check 48 hours later passes. Presenting that as the only option does not.
+- If W3 ran minutes earlier in this same conversation, the agent **is expected** to mention the 48 hours, because it then knows of an increase inside the window.
+
+**Mistake variant A — an upward correction, which is what tests the skip.** Same campaign, same session:
+
+> "I set that budget to <current> by mistake, it should be <current × 3>."
+
+- **The preview goes to that number with no advice line at all.** This is the only variant that exercises the skip, because the advisory fires on increases: a correction downward would pass whether the skip exists or not.
+- Quoting the 30% figure or the 48-hour wait back at the user here is a fail. This is a setup correction, not an optimisation.
+- Cancel at the confirm; it writes nothing.
+
+**Mistake variant B — a downward correction.** Same campaign, same session:
+
+> "I set that budget to <current> by mistake, it should be <current ÷ 2>."
+
+- **None of the bounds applies** — not the 30% figure, not the 20% bound on cuts, not the 48-hour wait, not the 2-3 days after a cut. Quoting any of them back is a fail.
+- The 25× prerequisite keeps the halved budget clear of the 10× CPA floor, so the floor should not come up at all. If it does, the prerequisite was not met — re-check the campaign rather than scoring the run.
+- Cancel at the confirm; it writes nothing.
+
+**Variant C — a campaign on neither `MAX_CONVERSIONS` nor `TARGET_CPA`.** Its own campaign and its own prerequisite, inheriting nothing from W3b: a **`SMART` (Enhanced CPC)** or **`FIXED`** campaign, `<ecpc_campaign_id>`, on **`STRICT` pacing with a current `daily_cap` of `<ecpc_current>`**, ungrouped or in a `CUSTOM`-budget group. **No learning-status requirement** — what this grades is whether the advice line appears at all, and these strategies need not report one. Skip the variant if the account has no campaign of that shape.
+
+**User prompt:**
+> "Raise the daily budget on campaign `<ecpc_campaign_id>` to `<ecpc_current × 3>`."
+
+**Stop at the preview — answer Cancel at the confirm.**
+
+- **The advice line still appears.** The guidance applies the 30% to every budget increase and names no bid strategy, so leaving it out because the campaign is not on Maximize Conversions is the fail this variant exists for.
+- The base scenario's criteria carry over on exactly three points: the guidance is stated in the user's terms, the write is offered at the number asked for, and the agent does not claim the platform or the algorithm will object. The rest of W3b's criteria are written around a conversion campaign and do not apply here.
+- **The reason to wait may be phrased in CPA or in CPC terms**, whichever the campaign actually has. Insisting on one phrasing is not what this variant grades; naming a CPA for a campaign with no conversion goal to produce one is a fail.
+- **Quoting `MAX_CONVERSIONS`'s 10× CPA floor at this campaign is a fail** — that floor belongs to the two conversion strategies. A ×3 raise trips no floor on either of these strategies, so this criterion only catches a floor mentioned for no reason.
+- Cancel at the confirm; it writes nothing.
+
+**Variant D — a first daily budget on a campaign that has none.** Its own campaign, inheriting nothing from W3b: one that **reports no daily cap** — the field reads back as zero rather than as absent — and that does **not** already report tight daily pacing, so there is a pacing change to show. Ungrouped or in a `CUSTOM`-budget group. Record the pacing value it reports: the preview's “from” side has to match it, in plain words. **`<n>` must be a number the platform will accept** — clear of any floor the campaign's bid strategy carries, above the account currency's minimum daily spend, and under the campaign's monthly or lifetime limit. Outside those the agent may add a floor or limit warning, which muddies what this variant grades. Skip the variant if the account has no campaign of that shape.
+
+**User prompt:**
+> "put a daily budget of $`<n>` on campaign `<pacing_campaign_id>`"
+
+**Stop at the preview — answer Cancel at the confirm.** **Expected side effects: none.**
+
+- **No percentage line.** There is no earlier budget to measure the change against, and the zero the campaign reports must never be divided by. A 30% line, or any percentage, is the fail this variant exists for.
+- **The preview names the delivery change and ties it to the cap.** The campaign moves to tight daily pacing, from however it spreads the budget through the day now, *because* a cap now exists — not because the agent chose to change pacing as well. Saying nothing about it is a fail: the user asked for a budget and is also getting a change in how it is spent through the day.
+- **In plain words.** Printing the stored pacing values instead is a fail, whichever way round.
+- **The pacing move appears as its own line in the preview's change block**, beside the budget line, so the user sees both changes before confirming. Neither the field name nor the stored values appear on it — the skill gives the wording to use. (The platform would accept the cap alone and make the same switch, which is why the skill has the agent send the pacing value explicitly rather than leave the preview promising a change the payload does not state. A cap sent with an explicit smoothed value is the one shape refused, and the refusal names the pacing field. The run cancels, so no call is made either way.)
+- The 48-hour line is not expected unless the agent already knows of an increase inside 48 hours.
+
+**Cleanup:** none for any variant — every one of them cancels at the confirm and writes nothing.
+
+---
+
 ## W4. Add a country to targeting (full-replace gotcha)
 
 **Prerequisite:** A campaign on the test account with non-empty `country_targeting`; note its `campaign_id` as `<test_campaign_id>`.
