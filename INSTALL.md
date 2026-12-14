@@ -113,7 +113,9 @@ The same example file allows the two tools the plugin uses to answer questions i
 "WebFetch(domain:www.realize.com)"
 ```
 
-Without these, every lookup raises a permission prompt — and a declined prompt is indistinguishable from the plugin simply not knowing the answer. Lookups are read-only, restricted to Taboola's public advertiser help documentation, and never touch account data.
+Without these, every lookup raises a permission prompt — and a declined prompt is indistinguishable from the plugin simply not knowing the answer. Lookups are read-only, restricted to Taboola's public documentation, and never touch account data. These two tools read the advertiser help documentation only.
+
+For conversion-tracking implementation questions the lookup can also read Taboola's public conversion-tracking developer guides. That step runs a small script shipped with the plugin (it needs Node.js 18+), and it asks for permission each time. It downloads one public file from Taboola's developer documentation site and sends nothing. Without Node.js, or if the prompt is declined, the plugin answers from the help documentation alone.
 
 ## The pixel-diagnosis page fetch asks every time — on purpose
 
