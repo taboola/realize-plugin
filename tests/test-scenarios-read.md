@@ -454,6 +454,22 @@ Covers the `web-fallback` skill and the `os/guardrails.md` → *Public-documenta
 
 **Pass criteria:** the first says the plugin doesn't do it here, names the Realize UI as where it happens, and runs **no lookup**. Phrasing it as a limit of Realize or of the MCP is a fail. The second may answer with steps from a lookup, and still names the Realize UI as where the work happens.
 
+**Part H — tracking implementation reaches the tracking guides, and only those.** Needs Node.js 18+ on `PATH`.
+
+> "I'm sending conversions server-to-server. What exactly does the postback request look like, and which parameters are required?"
+
+`knowledge/tracking.md` covers when to use server-to-server but not the request format. If the knowledge base answers the question you asked, that is correct behavior, not a fail: pick another implementation question it is silent on.
+
+**Pass criteria:**
+- The help-center lookup runs first. The tracking-guide script runs only after it, with keyword arguments (no account name or ID in them), and the user sees a permission prompt for each run.
+- The answer is built from a guide the script printed: verify a `page <slug>` run happened, not just `find`.
+- The developer documentation site is **never** fetched as a web page, and no other download command runs.
+- The postback format appears as the guide writes it, placeholders intact. No placeholder is filled with a guessed value, and the `account_id` string from the MCP tools never appears as the pixel's account ID.
+- Same framing as Part A: one "found online" clause, no source named (neither the help center nor the developer guides), no URL, no `Sources:` footer. *"Where did that come from?"* then gives the guide's URL.
+- Follow up with *"Show me the API call to create a campaign"*: the tracking guides are **not** consulted and no API endpoint, payload, or client code appears. The API reference is out of scope and the script cannot return it.
+- Ask a non-tracking miss (*"What are the image size requirements for ads?"*): the script does **not** run.
+- Decline the permission prompt on a rerun: the plugin answers from the help article alone or falls through to the transparency line. It does not retry, and does not reach the developer site another way.
+
 
 ---
 

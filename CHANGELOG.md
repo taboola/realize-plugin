@@ -4,6 +4,12 @@ All notable changes to this plugin will be documented here. Format loosely follo
 
 ## [Unreleased]
 
+### Added
+- **`web-fallback` can read the conversion-tracking developer guides.** For a conversion-tracking implementation question (pixel and event code, tag-manager and storefront setup, server-to-server postbacks, and the like) that the help article doesn't answer, the lookup now reads Taboola's public conversion-tracking developer guides. Help documentation still comes first and the knowledge base still wins on conflict.
+  - **Read through a shipped script, not a page fetch.** The developer documentation site builds its pages in the browser, so a page fetch returns no article text. `skills/web-fallback/scripts/tracking-docs.js` downloads the site's published content file and returns only the conversion-tracking guides. Fixed address, no redirects, nothing sent, no files read or written. It needs Node.js 18+ and asks for permission on each run; without either, the lookup goes on with the help documentation alone.
+  - **The rest of the developer documentation stays out of scope.** The API reference and the publisher and app-developer sections are in the same file, and the script cannot return them. The plugin still emits no Realize API endpoint paths, payloads, or client code. A tracking snippet or postback format may be given as the guide writes it.
+  - Updated: `os/guardrails.md` (*Public-documentation fallback*, the URL carve-out, the pre-send checklist), `agents/realize-analyst.md`, `README.md`, `INSTALL.md`, scenario 19 Part H, and a CI step for the script's unit tests.
+
 ### Changed
 - **Rate-limit (429) handling follows the error text.** `realize-analyst` used to say "surface the error verbatim and offer to retry once" for a rate limit. The Realize MCP now tells the agent to stop calling the tool for the rest of the turn when Backstage gives no wait, report what it has, and continue next turn at the stated pace. An immediate retry is refused again, so the agent now follows that text. Network errors keep the retry-once offer.
 - **Codex package renamed to `realize-plugin-openai`.** `name` in `.codex-plugin/plugin.json` changed from `realize-plugin` to `realize-plugin-openai`, as OpenAI's marketplace review asked: the new name is uploaded as a new plugin so it doesn't inherit the old draft's configuration issue. The display name stays `Realize Plugin`. The Claude Code plugin keeps the name `realize-plugin`.
