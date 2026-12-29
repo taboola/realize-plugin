@@ -1,14 +1,14 @@
 ---
 name: manage-campaigns
-description: Create and update Realize campaigns, campaign groups, audiences, native + display items, and account-level conversion rules via the Realize MCP write tools. Activates on any write-intent request — create, edit, pause/resume, launch, budget changes, bid changes, targeting edits, creative swaps, conversion-rule creation, attribution-window changes, retiring a conversion rule, uploading a CRM customer list, editing or archiving an audience. Enforces a tiered preview-then-confirm pattern with a mandatory account-identity header on every confirmation so the user always sees which account is being mutated. Falls back to a UI reference for actions this plugin does not perform (delete, duplicate, bulk operations, building a predictive audience from a seed, pixel installation, codeless-conversion setup, pixel test-fire, moving or detaching a campaign between campaign groups). Grounded in the realize-toolkit's setup guidance and Taboola's official setup guide for the input-validation heuristics (Marketing Objective enum, Bid Strategy × budget minimums, learning-phase defaults).
+description: Create and update Realize campaigns, campaign groups, audiences, Creative Library creatives, native + display items, and account-level conversion rules via the Realize MCP write tools. Activates on any write-intent request — create, edit, pause/resume, launch, budget changes, bid changes, targeting edits, creative swaps, conversion-rule creation, attribution-window changes, retiring a conversion rule, uploading a CRM customer list, editing or archiving an audience. Enforces a tiered preview-then-confirm pattern with a mandatory account-identity header on every confirmation so the user always sees which account is being mutated. Falls back to a UI reference for actions this plugin does not perform (delete, duplicate, bulk operations, building a predictive audience from a seed, pixel installation, codeless-conversion setup, pixel test-fire, moving or detaching a campaign between campaign groups). Grounded in the realize-toolkit's setup guidance and Taboola's official setup guide for the input-validation heuristics (Marketing Objective enum, Bid Strategy × budget minimums, learning-phase defaults).
 allowed-tools: ["Read", "Grep", "AskUserQuestion"]
 ---
 
 # Manage Campaigns
 
-Writes for Realize campaigns, campaign groups, audiences, native + display items, and account-level conversion rules via MCP. Every destructive call is gated behind a preview and an explicit user confirmation; the preview always identifies the target account by name and opaque `account_id`. This skill is the only place in the plugin that calls the MCP write tools.
+Writes for Realize campaigns, campaign groups, audiences, Creative Library creatives, native + display items, and account-level conversion rules via MCP. Every destructive call is gated behind a preview and an explicit user confirmation; the preview always identifies the target account by name and opaque `account_id`. This skill is the only place in the plugin that calls the MCP write tools.
 
-**Depth:** the full field-by-field MCP write-surface reference (every scalar on `create_campaign`, every field on `create_native_item` / `create_display_item`, the account-level conversion-rule fields in §3b, the campaign-group fields in §3c, the audience fields in §3d, per-strategy bid-lever gates, common payload patterns, failure modes) lives in `references/mcp-write-surface.md`. Read it when a payload needs detailed field coverage or when debugging a write rejection.
+**Depth:** the full field-by-field MCP write-surface reference (every scalar on `create_campaign`, every field on `create_native_item` / `create_display_item`, the account-level conversion-rule fields in §3b, the campaign-group fields in §3c, the audience fields in §3d, the Creative Library tools in §3e, per-strategy bid-lever gates, common payload patterns, failure modes) lives in `references/mcp-write-surface.md`. Read it when a payload needs detailed field coverage or when debugging a write rejection.
 
 ## When to use
 
@@ -19,7 +19,7 @@ If the user is *asking* about a campaign rather than changing it, route to the `
 ## Prerequisites
 
 - `account_id` resolved via the `accounts` skill. If missing, hand off there first.
-- For **updates**, the relevant `get_campaign` / `get_item` / `get_campaign_groups` read MUST precede the write — both to render a diff preview and (for `update_campaign` targeting blocks) to merge client-side so the full-replace semantics do not wipe dimensions the user didn't mention.
+- For **updates**, the relevant `get_campaign` / `get_item` / `get_campaign_groups` / `get_creatives` read MUST precede the write — both to render a diff preview and (for `update_campaign` targeting blocks) to merge client-side so the full-replace semantics do not wipe dimensions the user didn't mention.
 
 ## Tools this skill wraps
 
@@ -37,8 +37,11 @@ If the user is *asking* about a campaign rather than changing it, route to the `
 | `mcp__realize-mcp__update_campaign_group` | `account_id`, `campaign_group_id` | Yes | **Group-level, and the widest blast radius on this surface** — changing the budget split or a shared group's budget reaches every campaign in the group, and `is_active=false` pauses them all. Closed schema, partial-merge. No delete. See §3c. |
 | `mcp__realize-mcp__create_audience` | `account_id`, `audience_type` | No | **Account-level.** Closed schema, and the backend's deserializer throws on an unknown field. `audience_type` (`PIXEL` / `COMBINED` / `CUSTOMER_LIST`) decides what else is required. A `CUSTOMER_LIST` create **sends customer records to Taboola** — see §3d. |
 | `mcp__realize-mcp__update_audience` | `account_id`, `audience_type`, `audience_id` | Yes | **Account-level.** Partial-merge, closed schema. `CUSTOMER_LIST` updates take a different five-field body, not the create fields. **No delete exists anywhere** — archiving is the retirement, and on a customer list it is permanent. See `knowledge/audiences.md` → *Archiving is the only retirement*. |
+| `mcp__realize-mcp__create_creative` | `account_id`, `creative_type`, `url` | No | **Account-level.** Closed schema. Creates library content only — no campaign, no ad. An identical creative already on the account is returned instead, and pixels / viewability tags / `name` / `custom_id` sent with the call are dropped silently. |
+| `mcp__realize-mcp__update_creative` | `account_id`, `creative_id` | Yes | **Reaches live ads in campaigns the user never named.** Partial-merge. Reaches every non-stopped ad made from the creative, in every campaign, and sends them back to review — except a `cta`-only edit, which leaves them serving. Can merge the creative into another and terminate it for good. |
+| `mcp__realize-mcp__create_item_from_creative` | `account_id`, `campaign_id`, `creative_id` | No | Makes one ad on one campaign from an existing creative, and keeps it linked to it. |
 
-For previews and merges, this skill also reads `mcp__realize-mcp__get_campaign`, `mcp__realize-mcp__get_item`, `mcp__realize-mcp__get_conversion_rules`, `mcp__realize-mcp__get_campaign_groups` — **by id**, per `knowledge/campaign-structure.md` → *Reading a campaign group* — and `mcp__realize-mcp__list_campaigns`, which is how a group's member campaigns are counted — for a group-write preview, and for the sizing line on a create into a Budget Allocator group (no tool returns them directly).
+For previews and merges, this skill also reads `mcp__realize-mcp__get_creatives`, `mcp__realize-mcp__get_campaign`, `mcp__realize-mcp__get_item`, `mcp__realize-mcp__get_conversion_rules`, `mcp__realize-mcp__get_campaign_groups` — **by id**, per `knowledge/campaign-structure.md` → *Reading a campaign group* — and `mcp__realize-mcp__list_campaigns`, which is how a group's member campaigns are counted — for a group-write preview, and for the sizing line on a create into a Budget Allocator group (no tool returns them directly).
 
 ## Conversion rules — account-level writes
 
@@ -169,11 +172,14 @@ The skill never submits a write without first showing the user a preview and get
 | `update_audience` (including archiving) | Diff preview. Archiving gets a full preview — it is the closest thing to a delete, though it reverses for pixel and combined audiences |
 | `update_audience` with `exclude_from_campaigns: true` | Full preview — account-wide, and undoing it is one write per campaign; say so before asking |
 | `update_audience` archiving a `CUSTOMER_LIST` | Full preview — irreversible: the un-archive is refused with an error, and so is every later edit, a rename included |
+| `create_creative` | Full preview. Nothing live changes, but an identical creative on the account is returned instead and the values sent with the call are dropped |
+| `create_item_from_creative` | Full preview — names the campaign the ad lands on |
+| `update_creative` | Full preview **+ the list of campaigns whose ads change** — never a diff or one-line tier, however small the text edit looks |
 | `update_native_item` (`is_active` toggle only) | One-line confirm |
 
 Four special cases layer on top: `update_campaign` touching a targeting block adds a full-replace warning; `update_native_item` runs a status check before previewing; `create_campaign` states the launch state explicitly; and any conversion-rule write names its account-level consequence. Detail in the workflow sections below.
 
-**There is no one-line tier for conversion rules, campaign groups, or a CRM upload.** All three look smaller than they are: a conversion-rule edit reaches every campaign that references the rule, a group edit reaches every campaign in the group, and a CRM upload sends customer records out of the advertiser's hands — one field each, and none of them undoable by editing the field back. The cheap tier is reserved for `is_active` on a single item, where the blast radius is that item. Note the asymmetry worth saying out loud in a preview: `is_active=false` on an *item* pauses one ad; on a *group* it pauses every campaign in it.
+**There is no one-line tier for conversion rules, campaign groups, a CRM upload, or a creative edit.** All four look smaller than they are: a conversion-rule edit reaches every campaign that references the rule, a group edit reaches every campaign in the group, a CRM upload sends customer records out of the advertiser's hands, and a creative edit reaches live ads in campaigns the user never named — one field each, and none of them undoable by editing the field back. The cheap tier is reserved for `is_active` on a single item, where the blast radius is that item. Note the asymmetry worth saying out loud in a preview: `is_active=false` on an *item* pauses one ad; on a *group* it pauses every campaign in it.
 
 ### Mandatory: `▶ WRITE TARGET` header on every confirmation
 
@@ -488,6 +494,106 @@ Same status-gated pattern as `update_native_item`:
 
 For `update_display_item` arrays (`verification_pixel`, `viewability_tag`): same full-replace-within-section semantics as `update_native_item`. Read with `get_item`, modify locally, send the merged result.
 
+## Creative Library writes — one creative, many campaigns
+
+Field rules, the merge trap and the url exception: `references/mcp-write-surface.md` →
+*Creative Library write tools*. What the gate needs:
+
+**Always read `get_creatives` first.** Its `ads.ads[]` names every non-stopped ad built from the
+creative, with its campaign. That list is the blast radius and no write tool returns it.
+
+### Creating a creative, or putting one on a campaign
+
+`create_creative` touches no campaign, so it takes a full preview and nothing more. Afterwards,
+**read the creative back**: an identical creative already on the account is returned instead of a new
+one, and any pixels, viewability tags, `name` or `custom_id` in the call are dropped without an error.
+**The reply says so itself** — it opens with "No new creative was created: an identical creative
+already exists… use that id", and carries a `creative_consolidation` block naming the matched id.
+Read that first; do not try to infer it from the id alone, which is the only id you hold on a create.
+Say it plainly and use the matched id from then on.
+
+What the reply does **not** say is which of your values were thrown away. That needs the read-back:
+compare the creative's `name`, `custom_id` and pixels with what you sent, then offer to set the
+dropped ones with `update_creative` — that write reaches the library entry only and leaves existing
+ads alone.
+
+`create_item_from_creative` creates one ad on one named campaign. Full preview, and the
+confirmation names the campaign.
+
+### Editing a creative — full preview, never the one-line tier
+
+An edit is not a text change, it is a change to live ads across campaigns. The preview must carry:
+
+```
+▶ WRITE TARGET: <account_name> (<account_id>)
+
+About to call update_creative on creative_id=<id> ("<name>").
+
+⚠ This edits <n> ads that are not stopped, in these campaigns:
+    - <campaign_name> (<campaign_id>)
+    - <campaign_name> (<campaign_id>)
+  Each goes back into ad review and stops serving until it clears.
+
+<field>: <current> → <new>
+```
+
+**Which edits actually pause the ads.** `title`, `description`, `thumbnail_url`, `url`, a video or
+fallback URL and the display tag send each ad back to review, so the warning above applies. A **`cta`-only** edit reaches
+the ads and leaves them approved and serving — drop the review line for that one rather than promise
+a pause that will not happen, and say in the same breath that a `cta` edit is skipped on any ad whose
+campaign language has no translation for it, so it may reach fewer ads than the list shows. Re-read
+afterwards and report which ads actually changed. Edits to `name`, `custom_id`, pixels or viewability tags reach no
+existing ad at all, so there is nothing to warn about: say the change applies to ads made from here on.
+
+Review runs the same way as any other write on this surface — see *Post-write verification* below.
+Do not quote your own duration in the preview.
+
+Then `AskUserQuestion`: "Submit this `update_creative` call?" Yes / Edit / Cancel.
+
+If the user only wants **some** campaigns changed, the creative edit is the wrong tool. Three writes,
+all wired, no UI needed:
+
+1. `create_creative` with the new content.
+2. `create_item_from_creative` onto each campaign the user named.
+3. **Pause the old creative's ad in those same campaigns** — `update_native_item` /
+   `update_display_item` with `is_active: false`, ids from `ads.ads[]`. Skipping this leaves both
+   the old and the new ad running there, which is not what was asked. Preview all three together.
+
+Do not call this duplicating — an identical copy cannot exist at all, here or in Realize
+(see *"Delete this creative"* below).
+
+Two things to check **after** the call, not before:
+
+- **If the returned creative id differs from the one sent, the edit merged two creatives.** The one
+  that was edited is terminated permanently and its ads now sit on the returned creative. Tell the
+  user plainly and use the returned id from then on.
+- **A url edit that changes only `http`/`https`, the case of the host, a leading `www.`, the default
+  port or a path of exactly `/` reaches no ad.** A trailing slash deeper in the path *is* a real change. The reply still reads as a success. Re-read before reporting the ads updated.
+
+### "Delete this creative" — what to do
+
+`delete_creative` is not wired here. **Read `get_creatives` first anyway** — the answer has to name
+the campaigns that would lose ads, and `ads.ads[]` is the only place that list exists.
+
+Deleting a creative that is in use pulls its ads out of every campaign and stops them immediately,
+and it cannot be undone — not through this plugin, not in the Realize UI. Reporting history is kept.
+
+Offer what actually fits the intent, reversible options first:
+
+- **Stop it running everywhere** — pause each ad made from it, one `update_native_item` /
+  `update_display_item` per ad, from the `ads.ads[]` list. Reversible. Prefer this to pausing whole
+  campaigns, which also stops every other ad in them.
+- **Stop it running in one place** — pause just that campaign's ad.
+- **Keep the current ads and make a changed version** — create a new creative with the new content and
+  put it on the campaigns you want with `create_item_from_creative`. This is what Realize's own
+  "duplicate" means: a creative is unique by its content on the account, so an *identical* second
+  copy cannot be made anywhere — `create_creative` with identical content returns the existing
+  creative, and the Realize UI refuses to save a duplicate until something is changed. Never report
+  a copy that was never made, and never send the user to the UI for this: both calls are wired.
+
+If the user genuinely wants it gone from the library for good, that is the Realize UI. Say what it
+will do to the live ads before sending them there.
+
 ## Creating or updating a campaign group
 
 `create_campaign_group` and `update_campaign_group` are wired here. They are the widest-reaching writes on this surface, so they get their own procedure rather than borrowing the campaign one. Field-by-field reference: `references/mcp-write-surface.md` §3c.
@@ -622,7 +728,7 @@ For any of these, name the UI as where the work happens. If the user asked *how*
 - **Always source currency from `search_accounts`.** Monetary scalars (`daily_cap`, `cpc`, `cpa_goal`, etc.) are in the account's default currency. Do not assume USD.
 - **`update_campaign` targeting touches MUST be preceded by `get_campaign`.** Full-replace semantics mean a partial block silently deletes the dimensions the user didn't mention.
 - **`update_native_item` is status-gated — read `get_item` before editing.** A REJECTED ad **can** be edited (that is how it is resubmitted), but it cannot be set active in the same write; a CRAWLING ad is refused on most accounts. Skipping the read means promising an edit the server may not apply.
-- **Review cycle applies to edits, not just creation.** Every successful write re-enters the 24–48 hour review queue. Set that expectation in the post-write message. **On any `is_active` change, do not state it as certain** — report what the read-back shows, per *Post-write verification*.
+- **Review cycle applies to edits, not just creation.** Every successful write re-enters the 24–48 hour review queue, with one exception: a `cta`-only `update_creative` leaves its ads approved and serving. Set that expectation in the post-write message. **On any `is_active` change, do not state it as certain** — report what the read-back shows, per *Post-write verification*.
 - **Data may lag briefly** in MCP results after a write. If `get_campaign` returns the prior state right after a save, wait a minute and retry once — once.
 - **Never disable a live conversion rule to free up its event name — and it would not work anyway.** An event name is held across all statuses, so the create is rejected whether the incumbent is ACTIVE, DISABLED or ARCHIVED. Disabling it buys a second failed create and stops conversion reporting for every campaign using that rule. Put the two real options to the user instead — update the incumbent rule, or create under a different event name — and let them pick.
 - **Never send a `get_conversion_rules` payload to `update_conversion_rule`.** Its explicit nulls fail validation and its extra fields are rejected as unknown parameters. Build a minimal payload of only the fields being changed.

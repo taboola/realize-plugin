@@ -309,6 +309,114 @@ Both are **closed schemas**, and here that matters more than usual: the backend'
 
 Read the audience first per `knowledge/audiences.md` → *Reading an audience*, which also carries the subtype traps the preview depends on.
 
+## 3e. Creative Library write tools — `create_creative` / `update_creative` / `create_item_from_creative`
+
+A creative is reusable ad content that lives on the **account**, not on a campaign, and an ad made from
+one stays linked to it. That link is the whole point of the library and it is also the whole risk: a
+write here reaches campaigns the user did not name.
+
+**Read `get_creatives` first, always.** It returns `ads.ads[]` — the id, campaign id and campaign name
+of every ad built from that creative that is not stopped. That list **is** the blast radius, and no
+write tool reports it back. A preview that shows only the creative is wrong by construction.
+
+**Not every account has the Creative Library**, and none of these tools says so in advance.
+`skills/campaigns/SKILL.md` → *The Creative Library* owns the account-gate rules: how to probe, what
+each refusal reads like, and when `creative_ids` is required. Two write-side differences on top of them. Where the library is off,
+`create_item_from_creative` answers `403 "creative_id is not supported for this account"` rather
+than naming the library. And **DISPLAY creatives sit behind a second account flag**, checked only on
+a create or an update of one: `403 "Display items are not enabled for this account"`. Reading them
+back is not gated, so a `get_creatives` that returns DISPLAY creatives does not mean you can write one.
+
+### What each tool does
+
+| Tool | Reaches | Gate |
+|---|---|---|
+| `create_creative` | the library only — no campaign, no ad | full preview |
+| `create_item_from_creative` | one campaign — makes an ad from an existing creative | full preview, naming the campaign |
+| `update_creative` | **every non-stopped ad made from the creative, in every campaign** | full preview naming the campaigns |
+
+`create_creative` takes `creative_type` — `STATIC_IMAGE` (needs `url`, `title`, `thumbnail_url`),
+`PERFORMANCE_VIDEO` (needs `url`, `title`, `video_url`, `fallback_url`) or `DISPLAY` (needs `url`,
+`name`, `ad_tag`, `dimensions`, and takes no title, description, thumbnail or cta). The type cannot
+be changed afterwards.
+
+### Four behaviours that decide what the preview must say
+
+- **An edit reaches every linked ad, and most edits send them back through review.** `title`,
+  `description`, `thumbnail_url`, `url`, `cta`, the video and fallback URLs and the display tag all
+  propagate to each ad. Of those, `title`, `description`, `thumbnail_url`, `url`, the video and
+  fallback URLs and the display tag also return the ad to `PENDING`
+  approval, and there is no draft-and-publish, so the ad stops serving until review clears it.
+  Warn about that pause every time: automated review clears some edits at once and a caller
+  with approval rights skips the queue altogether, but neither is knowable before the call.
+  **A `cta`-only edit is the exception**: it reaches the ads and leaves them approved and serving — and
+  it is skipped altogether on an ad whose campaign language has no translation for that CTA, so a
+  `cta` edit can quietly reach fewer ads than the preview listed.
+  Changes to `name`, `custom_id`, pixels and viewability tags reach no existing ad at all.
+  **Say the pause in the preview, with the campaign list** — the user is approving a pause across
+  campaigns, not a text change. Do not quote how long review takes: this surface's standing figure
+  (`skills/manage-campaigns/SKILL.md` → *Post-write verification*) is the one to give, and a creative
+  edit is not faster than any other write.
+- **`url` is the exception: it only propagates when the destination really changes.** The comparison
+  ignores `http` vs `https`, a leading `www.`, a default port and a path of exactly `/`. A trailing slash deeper in the path is a real difference — `site.com/page/` and `site.com/page` are two destinations. An edit that
+  differs only in those reaches no ad, while the reply still reads like a success.
+- **An edit that makes the creative identical to another one destroys it.** The two are merged: the
+  edited creative becomes `TERMINATED` permanently, its ads move to the other creative, and the reply
+  names that other id. **Use the returned id from then on** — the one that was edited is gone. Identity
+  is content only: `name`, `custom_id`, verification pixels and viewability tags are not part of it,
+  so two creatives differing only in those count as identical. The same matching runs on
+  `create_creative`, which returns the existing creative instead of making one — and the pixels,
+  viewability tags, `name` and `custom_id` sent with that call are **dropped without an error**.
+  Read the creative back rather than trusting the create response.
+- **Pixels, viewability tags, `name`, `custom_id` and schedule seed a new ad and then stop tracking.**
+  They are copied when `create_item_from_creative` builds the ad; later edits to them on the creative
+  do not reach ads that already exist.
+
+`create_item_from_creative` is refused when the creative is already on that campaign, when it is
+`NEED_TO_EDIT`, when its schedule falls outside the campaign's, and when the creative type does not
+suit the campaign — native and display cannot be mixed. A campaign holds 500 ads.
+
+### Reuse or fresh content?
+
+Prefer `create_item_from_creative` when the user wants the same ad running somewhere else: it keeps
+the link, so one later edit updates every copy. Use `create_native_item` / `create_display_item` when
+the content is genuinely different. **On an account with the library on, a `create_native_item` whose
+content matches an existing creative is linked to it anyway** — so an ad can end up sharing a creative
+nobody connected it to, and a later `update_creative` reaches it. Editing one ad's title,
+description, image, cta **or landing-page URL** re-links that ad: it moves to a new creative of its
+own, or to an existing one the new content matches. The only exemption is a URL edit the destination
+comparison treats as unchanged. **If that ad is the creative's only ad the creative is rewritten in place** — unless the new content
+matches another creative, in which case the ad moves to that one and the original is terminated.
+
+### Retiring a creative
+
+`delete_creative` exists upstream and is **not wired here** — see `os/guardrails.md` → *Write tools
+governed by this gate*. What the agent may say is what Realize's own delete warning says: deleting a
+creative that is in use removes its ads from every campaign and stops them immediately, and it
+cannot be undone. Reporting history survives either way. That warning also offers to duplicate the
+creative first — read the next paragraph before repeating it.
+
+The reversible move is to pause the ads themselves, one item write each, taken from `ads.ads[]`.
+
+**An identical copy of a creative cannot be made anywhere** — a creative is unique by its content on
+the account, so neither these tools nor the Realize UI can produce one, and "duplicate it first"
+really means *change something and save it as new*. What to offer, and in what order, is written out
+once in `skills/manage-campaigns/SKILL.md` → *"Delete this creative"*. Follow it there rather than
+improvising from this paragraph.
+
+Where these tools' own descriptions disagree with the platform, all checked 2026-12-29.
+Follow this section, not the tool text, and say which it is if a user quotes the tool back.
+
+- `update_creative` says an edit "ALWAYS reaches every ad made from this creative" and lists `url`
+  and `cta` among the fields. A `url` whose normalised destination is unchanged reaches no ad, and a
+  `cta` edit is skipped on any ad whose campaign language has no translation for it.
+- `create_creative`'s `custom_id` says it is "Not copied to its ads". It is copied when the ad is
+  built; only later edits to it stop propagating.
+- `get_creatives` says `creative_ids` is required "on a NETWORK/admin account". Only an admin
+  network needs it — see `skills/campaigns/SKILL.md` → *The Creative Library*.
+
+MCP source and Realize platform source, both checked 2026-12-29.
+
 ## 4. Per-strategy bid-lever gate matrix
 
 The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Possible at Each Level"). Quick reference for write payloads:

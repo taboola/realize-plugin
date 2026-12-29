@@ -32,20 +32,21 @@ This document serves three jobs, in order of size:
 
 ## Current MCP capability baseline
 
-This plugin wires **20 read tools + 12 write tools** from the upstream MCP. All twelve have field-level guidance in `skills/manage-campaigns/references/mcp-write-surface.md`:
+This plugin wires **21 read tools + 15 write tools** from the upstream MCP. All fifteen have field-level guidance in `skills/manage-campaigns/references/mcp-write-surface.md`:
 
 | Area | Tools |
 |---|---|
 | Accounts | `search_accounts` |
 | Campaigns | `list_campaigns`, `get_campaign`, `get_campaign_groups` (read-only — the group's `conversion_rules` cover every campaign in it that has none of its own) |
 | Items | `list_items`, `get_item` |
+| Creative Library | `get_creatives` (the account's reusable creatives, with the ads made from each) |
 | Discovery — targeting | `search_geos`, `search_techno` |
 | Discovery — audiences | `search_audiences`, `search_lookalike_audiences`, `search_contextual_segments` |
 | Discovery — publishers / conversion | `search_publishers`, `get_conversion_rules` |
 | Resources | `list_time_zones`, `list_cta_types` |
 | Reports (CSV) | `get_dynamic_report_settings`, `get_dynamic_report_data` (metamodel-driven performance), `get_campaign_breakdown_report` (campaign grain; the only *performance* report serving GROUP / admin-network accounts — the change log carries no account-type restriction upstream), `get_campaign_history_report` (change log) |
 | Reach estimation | `get_campaign_reach_estimate` |
-| Writes — via `manage-campaigns` only | `create_campaign`, `update_campaign`, `create_native_item`, `update_native_item`, `create_display_item`, `update_display_item`, `create_conversion_rule`, `update_conversion_rule`, `create_campaign_group`, `update_campaign_group`, `create_audience`, `update_audience` |
+| Writes — via `manage-campaigns` only | `create_campaign`, `update_campaign`, `create_native_item`, `update_native_item`, `create_display_item`, `update_display_item`, `create_conversion_rule`, `update_conversion_rule`, `create_campaign_group`, `update_campaign_group`, `create_audience`, `update_audience`, `create_creative`, `update_creative`, `create_item_from_creative` |
 
 Write tools are routed exclusively through the `manage-campaigns` skill (preview-then-confirm gate, mandatory `▶ WRITE TARGET` account header). The skill also retains a UI-fallback section — *actions this plugin does not perform* — which names what the plugin itself does not do and points at the Realize UI. That section is the live list; Part 3 below is this document's catalog of what the MCP could add. Neither is duplicated here, because a list of upstream's gaps goes stale on upstream's release schedule, not ours. **Campaign-group and audience writes are wired** — all four go through the same gate. The group writes carry the widest blast radius on the surface, since some group edits reach every campaign in the group; the CRM customer-list upload carries the other kind, since it sends customer records to Taboola. Attaching a still-ungrouped campaign to a group is a normal wired write too (`campaign_group_id` on `create_campaign` / `update_campaign`). Two things have no MCP tool although the Realize API can do them, so both are tool gaps rather than platform ones: **building a predictive audience from a seed** (create endpoint verified 2026-12-01) and **moving or detaching** a campaign between groups (verified 2026-10-26). **Deleting a group** has no MCP tool either. An audience has no delete at all, anywhere — archiving is the retirement.
 

@@ -6,6 +6,13 @@ Creatives are the first (and often only) impression an advertiser makes. In Spon
 
 > **Attribution note:** When reporting creative-level CPA or CVR, always specify the attribution model (e.g., `CPA (CT only)`, `CVR (Total CT+VT)`).
 
+> **One creative, many campaigns.** Where an account has the **Creative Library**, a creative is content that
+> lives on the account rather than on a campaign, and the ads made from it stay linked to it — so one edit
+> reaches every campaign using it, and most edits send those ads back through review while it clears. Reading the library:
+> `skills/campaigns/SKILL.md` → *The Creative Library*. Writing to it, and what an edit or a delete really
+> reaches: `skills/manage-campaigns/references/mcp-write-surface.md` → *Creative Library write tools*.
+> The strategy below applies to the creative either way; only the blast radius of a change differs.
+
 > **Where the Display item MCP payload lives:** This file covers Display creative *strategy and review*. The **payload shape** for Display items via the MCP — `ad_tag` (3P JS tag) vs `asset_url` + `dimensions` (1P-hosted) — is documented in [`targeting.md`](targeting.md) under "Native vs Display creative type", because the lock-in interacts with campaign-type selection at create time.
 
 ---
