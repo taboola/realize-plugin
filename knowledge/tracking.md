@@ -157,8 +157,12 @@ Always verify that conversion events are in the correct state.
 |---|---|---|
 | **Active** | Receiving data, eligible for optimisation | None — healthy state. |
 | **Inactive** | Created but no data received | Check Taboola Pixel installation. |
-| **Archived** | Manually archived — excluded from optimisation | Do not use. Filter out archived events. |
-| **Disabled** | Disabled — excluded from optimisation | Do not use. Filter out disabled events. |
+| **Archived** | Manually archived — cannot be chosen as a conversion goal | Do not pick one. A campaign already optimising toward it does not necessarily stop — see the note below. |
+| **Disabled** | Disabled — cannot be chosen as a conversion goal | Do not pick one. Same note below. |
+
+> **"Cannot be chosen" is not the same as "stops working."** Retiring a rule removes it from the goal pickers, makes a campaign save reject it, and detaches it from the campaigns that optimised toward it. But what a campaign optimises toward is *also* derived from recent conversion reporting, and that derivation does not filter on rule status. So a retired rule can still be an optimisation target in two cases: the campaign has **no other** live rule of its own, or the rule is still attached at the campaign-group level. A campaign that keeps other live rules of its own drops the retired one at the next refresh — there is no lingering there.
+>
+> Where it does linger, it lasts while reporting still holds conversions whose **click** falls inside the lookback window. That window is 45 days unless the platform is configured otherwise, and the clock runs from the click a conversion is attributed to — not from the conversion, and not from the retire — so a late-landing conversion buys less time than it looks. Which case applies, including the one where a group leaves its campaigns with no goal at all, is in `knowledge/campaign-structure.md` → *Reading a campaign group*. (Platform source, checked 2026-12-05.)
 
 ---
 
@@ -214,7 +218,7 @@ If using Funnelish to bypass standard Shopify checkout, the Shopify app **will n
 - Never judge Apple News CPA on a last-click basis — 60% of conversions are invisible due to the tracking gap.
 - Always verify tracking after setup, when a tracking concern surfaces, and when discrepancy exceeds 20%.
 - Always check both network-level and account-level pixel configuration.
-- Always filter out archived and disabled conversion events in analysis.
+- Always check whether an archived or disabled conversion event still has recent conversions before filtering it out of analysis — a retired rule can still be what a campaign is optimising toward when the campaign has no other live rule of its own, or when a group still points at it.
 
 ## Common Mistakes
 

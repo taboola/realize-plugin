@@ -106,6 +106,9 @@ jobs:
       - name: Pixel page-fetch unit tests
         run: node skills/diagnose-tracking/scripts/test-fetch-page.js
 
+      - name: Tracking-guide reader unit tests
+        run: node skills/web-fallback/scripts/test-tracking-docs.js
+
       - name: Brand and guardrail lint
         run: bash scripts/brand-check.sh
 
