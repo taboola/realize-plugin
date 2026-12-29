@@ -60,7 +60,9 @@ This is a thin Claude Code plugin that wraps the [Realize remote MCP](https://gi
            │                             transmits nothing. Entry point: /support.
            │
            └──► web-fallback skill → NO MCP tools. WebSearch + WebFetch against
-                                         realize.com/help/ only. Last tier of the
+                                         realize.com/help/ only, plus its own script
+                                         for the conversion-tracking developer
+                                         guides. Last tier of the
                                          sourcing ladder: fires only on a real
                                          per-question miss, never supplements, and
                                          loses silently to knowledge/ on conflict.
@@ -140,7 +142,15 @@ Three implementation traps, all found by actually running the search rather than
 
 Related: the `Sources:` footer ban in `os/guardrails.md` is deliberately scoped to *plugin internals* rather than being absolute. An absolute ban left the model resolving a contradiction the moment a user asked where an answer came from, and that resolves toward silence — a capability that quietly never fires. If you tighten it again, keep the public-URL exception.
 
-**Taboola's developer documentation is deliberately excluded**, and the exclusion is reasoned, not an oversight: its API reference covers the same API the MCP already wraps (and *No direct curl / no API client code* below forbids emitting what's unique there), half its sections are publisher-side, and its one advertiser-relevant area is already better covered by the help center for a non-developer reader. Revisit only if users start asking S2S / pixel-event questions the help center can't answer.
+**Taboola's developer documentation is excluded, except its conversion-tracking guides.** The exclusion is reasoned, not an oversight: the API reference covers the same API the MCP already wraps (and *No direct curl / no API client code* below forbids emitting what's unique there), and half the sections are publisher-side. The conversion-tracking guides were excluded too at first, on the view that the help center covers the same ground better for a non-developer reader, to be revisited if users started asking S2S / pixel-event questions the help center can't answer. They did, so those guides are now a second source for tracking-implementation questions only, read after the help article falls short.
+
+Three things about that second source are easy to get wrong:
+
+- **The site can't be fetched as pages.** It builds every page in the browser, so `WebFetch` (and a raw download) returns a welcome shell with no article text, and it looks like a success (verified live 2026-12-13). The site publishes one compressed file with the content of every page; `skills/web-fallback/scripts/tracking-docs.js` reads that. Don't "simplify" this to `WebFetch(domain:developers.taboola.com)`: it would pass CI review as a scoped fetch and silently return nothing.
+- **The file holds the whole site, API reference included.** The scope lives in code: the script keeps only pages whose own path is under `pixel/docs/`, whichever section they sit in, and takes no option that changes the address or the filter. Widening it is a policy change, not a refactor. Don't copy the guides into `knowledge/` either; the point of reading them live is that they don't go stale here.
+- **It stays behind the help center.** The guides are written for developers. Sending every tracking question there first would replace a plain answer with a technical one.
+
+Run `node skills/web-fallback/scripts/test-tracking-docs.js` after touching the script — CI runs it too.
 
 ### Conversion-rule writes are the first account-level writes
 
@@ -219,7 +229,8 @@ Permission facts these rules rest on (Claude Code docs, checked 2026-10-19), all
 - **An `allowed-tools` grant lasts one turn**, until the user's next message. It is a convenience for the turn that invoked the skill, not a session grant, and an installed plugin's path is versioned, so users can't write a stable allow rule for it either.
 - **`Write(path)` rules are never consulted.** Bare `"Write"` in `allowed-tools` pre-approves writing *anywhere*, `~/.zshrc` and git hooks included. Scope writes with an `Edit(path)` rule, which also governs the Write tool (needs Claude Code v2.1.210+; older versions just prompt). `support` writes only to `Edit(~/.realize-plugin/tmp/**)`, and `build-bundle.js` reads `--complaint-file` / `--title-file` **only** as `complaint-*.txt` / `title-*.txt` directly in that folder (realpath-checked), one file per run, deletes them after writing, and prunes day-old leftovers. An unprompted script with an open file option could copy any readable file into an email attachment.
 - **The pixel page fetch is deliberately not pre-approved.** The user approves each run at a prompt that shows the URL. A silently runnable fetch is an exfiltration channel for an instruction planted in the page or HAR under diagnosis, and narrowing the rule's arguments doesn't help, because the model chooses the URL. That's also why the URL is a positional, single-quoted argument and there is no `--url-file`: a file hides the URL from the prompt, and a file-reading option can read and echo any local file.
-- **Node.js is not guaranteed.** The native installer and desktop app don't put `node` on `PATH`. Both scripts degrade explicitly: the pixel check falls through to the user's capture, and `/support` tells the user to email Support directly. Keep any new script on the same footing, or don't write it in Node.
+- **The tracking-guide reader is not pre-approved either**, for a different reason. Its address is a constant and it sends nothing, so the exfiltration argument above doesn't apply; but its `find` argument is free text, and the CI allowlist rejects a rule with a bare `*`. Pre-approving it means loosening that check, which is its own decision.
+- **Node.js is not guaranteed.** The native installer and desktop app don't put `node` on `PATH`. All three scripts degrade explicitly: the pixel check falls through to the user's capture, `/support` tells the user to email Support directly, and the documentation lookup goes on with the help center alone. Keep any new script on the same footing, or don't write it in Node.
 
 Still open, no code change expected:
 
@@ -230,6 +241,8 @@ Still open, no code change expected:
 All Realize API access flows through MCP tools. Do not add Bash curl calls that hit Realize endpoints directly — that bypasses the MCP's rate limiting, auth handling, and safety guarantees.
 
 One sanctioned non-API use exists: `diagnose-tracking` downloads the raw HTML of **the user's page under diagnosis** with its own script, `skills/diagnose-tracking/scripts/fetch-page.js`. It allows http/https only on every hop, refuses private, loopback and link-local addresses on every hop (so a public page can't redirect the fetch into the user's network), allows at most 3 redirects, and has a timeout and a size cap. The user approves each run at a prompt. That's deliberate, not drift — `WebFetch` converts pages to readable text and strips every `<script>` tag (verified live 2026-08-22: a page with 11 script tags in raw HTML came back with zero code visible), so a WebFetch-based pixel check reports "no pixel" on every site. Don't "clean up" the download back to WebFetch, and don't swap the script for an inline `curl` — that brings back both `ALLOWED_TOOLS_BROAD` and `RUNTIME_FETCH_EXEC`. Run `node skills/diagnose-tracking/scripts/test-fetch-page.js` after touching it; CI runs it too.
+
+A second one: `web-fallback` reads the conversion-tracking developer guides with `skills/web-fallback/scripts/tracking-docs.js` (see *The web fallback is a tier, not a second opinion*). It downloads one fixed public documentation file, never a Realize API endpoint, follows no redirect, and has a timeout and size caps. The same two rules hold: a shipped script, not a download line in any `.md`.
 
 ### Three sources of truth, and what this plugin may copy
 
