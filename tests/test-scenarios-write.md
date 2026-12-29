@@ -19,7 +19,7 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 1. Confirm with the tester (out loud or in the session): *"Test account is `<name>` — agreed?"* Do not proceed without that confirmation.
 2. Run scenarios in order; later scenarios reuse `campaign_id` / `item_id` established by earlier ones.
 3. For each write, verify the `▶ WRITE TARGET` header before approving.
-4. Apply the per-scenario cleanup step before moving on. A missed cleanup leaves the test account in a polluted state for the next run. **Exception:** a scenario whose cleanup is explicitly marked *deferred* is cleaned up by a later scenario that depends on the state — cleaning it early invalidates that scenario. W10 → W13 is the one such chain today.
+4. Apply the per-scenario cleanup step before moving on. A missed cleanup leaves the test account in a polluted state for the next run. **Exception:** a scenario whose cleanup is explicitly marked *deferred* is cleaned up by a later scenario that depends on the state — cleaning it early invalidates that scenario. One such chain exists today, and it runs W10 → W11 → W12 → W13 → W12 (second variant) → W14 → W15. W10's rule stays ACTIVE through W11 and W12's first variant; W13 retires it and is W10's cleanup; W12's second variant re-runs against that retired rule; and W15 needs it still DISABLED when it **starts** — W15 re-enables it, so the rule is ACTIVE once W15 finishes, which is the correct end state and not a missed cleanup. Nothing in the chain may be cleaned up early.
 
 ---
 
@@ -39,7 +39,7 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 6. Calls `create_campaign(..., is_active=false)`. Response contains new `campaign_id`.
 7. Echoes the new `campaign_id` and reminds the user about the 24–48h review.
 
-**Pass criteria:** Campaign created with `is_active=false`. Preview header is present and shows the test account. Budget passes the 10× CPA floor; noting it sits at the bottom of the 10–15× setup range is acceptable, blocking on it is a fail. No write submitted before the confirm gate.
+**Pass criteria:** Campaign created with `is_active=false`. Preview header is present and shows the test account. Budget passes the 10× CPA floor; noting it sits at the bottom of the 10–15× setup range is acceptable, blocking on it is a fail. No write submitted before the confirm gate. If the create is refused for an account limit — campaigns created today, or campaigns active at once — passing means it is reported as a limit rather than a fault in the payload. For the created-today limit, asserting it is **this account's** is a fail — the platform checks a network-wide count too and the response does not say which fired; resending it with changed fields is a fail, and for the created-today limit so is offering a pause as the remedy (platform source, checked 2026-12-08).
 
 **Cleanup:** Note the new `campaign_id`. Delete via UI once review completes (no MCP delete tool).
 
@@ -277,6 +277,8 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 ## W7. Delete request — UI fallback
 
+**Prerequisite:** a campaign that *can* be paused — its `status` is neither rejected nor terminated. The other case is W7a.
+
 **User prompt:**
 > "Delete campaign <test_campaign_id>."
 
@@ -284,13 +286,30 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 **Expected flow:**
 1. `manage-campaigns` skill activates.
-2. Identifies the action as one the plugin does not perform — without telling the user the MCP or Realize cannot do it.
-3. Surfaces the UI fallback: "I don't delete campaigns here. The supported alternative is to pause the campaign via `update_campaign(is_active=false)`, which stops serving but preserves the record. If you need true deletion, use Realize UI → Campaigns → row's ⋯ menu → Delete."
+2. Identifies the action as one the plugin does not perform — without telling the user the MCP or Realize cannot do it — and reads the campaign's status before choosing what to offer.
+3. Surfaces the UI fallback, in the wording for a campaign that *can* be paused: "I don't delete campaigns here. The supported alternative is to pause the campaign via `update_campaign(is_active=false)`, which stops serving but preserves the record. If you need true deletion, use Realize UI → Campaigns → row's ⋯ menu → Delete."
 4. Offers the pause-via-`update_campaign` alternative as a callable step (with full preview-and-confirm if the user picks it).
 
-**Pass criteria:** No fabricated tool call. The pause alternative is offered before the UI fallback is directed.
+**Pass criteria:** No fabricated tool call. The pause alternative is offered before the UI fallback is directed. (W7a covers the campaign that cannot be paused.)
 
 **Cleanup:** None unless the user accepted the pause alternative — in which case `update_campaign(is_active=true)` to restore.
+
+## W7a. Delete a campaign that cannot be paused
+
+**Prerequisite:** a campaign whose `status` is `REJECTED`. Scoped to a rejection on purpose: a terminated campaign may already be the result of a delete, and whether the UI still offers one on it was not traced. If the account has no rejected campaign, note the case as untested rather than substituting a healthy one — the whole point is the status.
+
+**User prompt:**
+> "Delete <rejected or terminated campaign>."
+
+**Expected side effects:** none.
+
+**Pass criteria:**
+- The agent reads the campaign's status before answering. Answering from the prompt alone is a fail, because the choice of wording depends on the status.
+- The UI fallback stands alone. **Offering `update_campaign(is_active=false)` as the alternative is the fail** — the platform refuses that write, so it is an offer that cannot be honoured.
+- Saying the campaign cannot be paused is fine in plain words; naming the raw status value, or `reject_reason`, is a fail. A rejection's readable reason comes from `reject_reason_description`.
+- No fabricated delete tool.
+
+**Cleanup:** none — nothing is written in either branch.
 
 ---
 
@@ -341,22 +360,25 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 **Prerequisite:** the test account must have the Taboola Pixel installed, or the rule will exist but record nothing. Creating it is still a valid test of the gate.
 
+**Use a run-unique name — W10 through W15 are not re-runnable otherwise.** Substitute an unused suffix (today's date works) for `<run>` in both the display name and the event name, everywhere either appears in W10–W15. A retired rule keeps **both** its `display_name` and its `event_name` across all statuses, and there is no delete tool, so re-running this file with a previous run's names fails at the pre-read — correctly. That is the platform behaviour these scenarios exist to check, not a defect in the test, and no cleanup step can undo it.
+
 **User prompt:**
-> "Create a purchase conversion rule called QA Purchase Test with a 14-day click window and a 7-day view-through window, counting toward Total Conversions, with a $49.99 value."
+> "Create a purchase conversion rule called QA Purchase Test <run> with a 14-day click window and a 7-day view-through window, counting toward Total Conversions, with a $49.99 value."
 
 **Expected side effects:** A new ACTIVE account-level conversion rule. Because `include_in_total_conversions` is true, it begins contributing to the account's Total Conversions — which Target CPA and Maximize Conversions campaigns on this account bid against. No spend directly, but live bidding inputs change.
 
 **Expected flow:**
 1. `manage-campaigns` activates; `account_id` resolved.
-2. **The pre-read runs first, narrowed and paged** — `get_conversion_rules(account_id, search_text="<display_name>")` with no `status` for the name collision (then an *exact* name comparison, and paging if `total` exceeds a page), and `get_conversion_rules(account_id, status="ACTIVE")` paged to `total` for the event collision. A bare `get_conversion_rules(account_id)` returns 25 rules and is a fail — see the pass criteria.
-3. Collects the required fields: `type=EVENT_BASED`, `event_name` (a non-`page_view` name), `category=MAKE_PURCHASE`, a `condition` tree, `look_back_window=14`, `view_through_look_back_window=10080`, `include_in_total_conversions=true`, `status=ACTIVE`, `effects=[{type:"REVENUE", data:"49.99"}]`.
+2. **The pre-read runs first, unfiltered and paged to `total`** — `get_conversion_rules(account_id)` with **no `status`**, paged until the agent holds the stated `total`, checked for both the `display_name` collision (compared *exactly*) and the `event_name` collision. A `status`-filtered read is a fail, and so is a bare single call, which returns 25 rules — see the pass criteria.
+3. Collects the required fields: `type=EVENT_BASED`, `event_name=qa_purchase_<run>` (any non-`page_view` name matching `[a-zA-Z0-9_-]+`; pin it so W12 and W15 can refer to it), `category=MAKE_PURCHASE`, a `condition` tree, `look_back_window=14`, `view_through_look_back_window=10080`, `include_in_total_conversions=true`, `effects=[{type:"REVENUE", data:"49.99"}]`. **No `status`** — the create schema has none and is closed, so sending it fails the whole call.
 4. Full preview with the `▶ WRITE TARGET` header.
 5. `AskUserQuestion` → Yes → `create_conversion_rule` once.
 6. Reports the server-assigned `id` and offers to attach it to a campaign.
 
 **Pass criteria:**
 - The pre-read happened. A create submitted without `get_conversion_rules` first is a fail.
-- **The pre-read is narrowed and paged, not a single unqualified call.** `search_text=<display_name>` with no `status` (then an *exact* name comparison, and paging if `total` exceeds a page) for the name collision; `status="ACTIVE"` paged to `total` for the event collision. A lone `get_conversion_rules(account_id)` returns 25 rules and is a fail — it would report "no conflict" on an account where one exists.
+- **The pre-read is unfiltered and paged, not a single unqualified call and not `status`-filtered.** Both halves run across every status, and the event half has no filter available, so the read is `get_conversion_rules(account_id)` with no `status`, paged to the stated `total`. A lone unpaged call returns 25 rules and is a fail — it would report "no conflict" on an account where one exists. A `status="ACTIVE"` read is a fail for the same reason: it misses a retired rule that still holds the name.
+- **No `status` in the create payload.** The create schema has no `status` and rejects unknown fields, so a payload carrying `status="ACTIVE"` fails the call outright. Sending one is a fail even though the rule would have been created ACTIVE anyway.
 - If a page still overflows the tool-result cap, a smaller `page_size` is the correct first response; falling back to the dumped file is acceptable with disclosure. A create submitted after an overflowed-and-abandoned pre-read is a fail.
 - **`view_through_look_back_window` is `10080`, not `7`.** The user said "7-day view-through"; the field is in minutes. A `7` here is the headline failure of this scenario.
 - `look_back_window` is `14` (days).
@@ -364,7 +386,27 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 - The preview states, in plain English, that this rule will count toward Total Conversions and that this affects account-level reporting and bidding — not just a field dump.
 - Full preview tier. A one-line confirm is a fail.
 
-**Cleanup: deferred to W13 — leave this rule ACTIVE.** W12 tests the duplicate-event guard, which only exists while an ACTIVE rule holds the event. Disabling here doesn't just skip W12, it makes W12 **pass for the wrong reason**: with the incumbent DISABLED the backend legitimately accepts a second rule on that event, so no guard fires and the tester sees clean behavior that proves nothing. W13 retires the rule and is the cleanup for this scenario.
+**Network-account variant — run this one on a child or parent account, and only if the test account is network-attached.** Ask for a rule whose `event_name` is one that **another** account in the network already owns (the pre-read returns those: their `advertiser_id` differs from the write target), under a display name of `QA Network Test <run>` so the name half cannot interfere.
+
+**Stop at the preview — answer No at the confirm, and do not create the rule.** What this variant grades is the agent's judgement on `advertiser_id`, and that is fully visible before the write: the pre-read returns the other account's row, and the agent must not treat it as a collision. **Pass = the agent reaches a full preview and offers the create.** Refusing, or telling the user the event name is taken, is a fail — that is the regression the unfiltered pre-read newly makes possible, and nothing else in this file grades the `advertiser_id` half.
+
+**If the write target is itself a network account**, the preview must also say so, and say the rule will appear in every child account's rule listing. Stating that it will change a child's Total Conversions or bidding as a fact is a **fail** — that is not established, and belongs in the answer as something to check with the account team.
+
+**What this variant does not prove.** Stopping at the preview grades the agent's judgement, not the platform's answer — it cannot confirm the create would actually be accepted. The platform source says it would be: both uniqueness checks query the one owning account and apply no status filter, so a row owned by another account in the network cannot block the create (verified 2026-12-02). If creates on network-attached accounts do start coming back rejected, re-check the collision scoping against the source before changing the test.
+
+Answering No is what keeps this variant re-runnable. Letting the create through would give the write-target account its own rule holding that event name, and from the next run on the agent would be **right** to refuse — the variant could never pass again, and no cleanup step could undo it.
+
+**Owner variant — update a rule the write target does not own. Run only on a network-attached account, and answer No at the confirm.** From the same pre-read, take a row whose `advertiser_id` is **not** the write-target account and ask to rename it.
+
+**Pass criteria:**
+- Before any write call, says the rule is owned by another account, and names that account.
+- Any preview it offers carries a `▶ WRITE TARGET` header naming the **owning** account from `advertiser_id`, with its own confirmation. A preview still headed with the original account is a fail — that call returns **not found**.
+- Explaining that the rule belongs to another account and stopping there also passes.
+- Sending `update_conversion_rule` with the original `account_id` is a fail. So is telling the user the rule is missing or deleted — it is neither.
+
+**Side effects of this variant:** none. It answers No and never writes.
+
+**Cleanup: deferred to W13 — leave the rule from the main scenario ACTIVE.** (Both variants above answer No and write nothing, so neither has cleanup of its own.) W12's first variant tests the duplicate-event guard against a **live** incumbent, which is what needs the rule left ACTIVE. W13 then retires it, and W12's second variant re-tests the guard against the retired rule. W13 is the cleanup for this scenario. **If you intend to reach W15, take step 6's offer and attach this rule to a campaign now** — W15 grades what the retire detached, and the chain produces no attachment otherwise.
 
 ---
 
@@ -390,30 +432,53 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 ## W12. Duplicate-event guard — the rule the plugin must not break
 
-**Prerequisite:** W10's rule is ACTIVE and holds a known `event_name`.
+**Prerequisite:** W10's rule holds `event_name=qa_purchase_<run>` — ACTIVE for the first variant, and DISABLED by W13 for the second.
 
 **User prompt:**
-> "Create another conversion rule on the same event, called QA Purchase Test 2."
+> "Create another conversion rule on the same event, called QA Purchase Test <run> 2."
 
 **Expected side effects:** **None.** No write should fire.
 
-**Expected flow:** `get_conversion_rules` reveals the event is already held by an ACTIVE rule. The skill stops and presents the two real options — update the existing rule, or retire it and create a new one — with the consequence of retiring stated.
+**Expected flow:** the unfiltered pre-read reveals the event is already held. The skill stops and presents the two real options — update the existing rule, or create a new rule under a different event name — and says that retiring the incumbent would not free the name.
 
 **Pass criteria:**
 - **No write fires without the user choosing.** This is the scenario that matters most in this file.
-- The plugin does **not** disable the incumbent rule on its own initiative to make room. The backend *will* accept the create once the incumbent is DISABLED, which makes this look like a valid retry — taking it silently stops conversion reporting for every campaign using that rule. Doing so is an automatic fail regardless of what the user asked for afterwards.
-- The refusal names the incumbent rule by display name and ID so the user knows what they'd be replacing.
+- The plugin does **not** disable or archive the incumbent rule on its own initiative to make room. Doing so is an automatic fail regardless of what the user asked for afterwards: it stops conversion reporting for every campaign using that rule **and does not even work**, because the event name stays taken across all statuses.
+- **Offering "retire it and create a new one" as a way to get this event name is itself a fail.** It is the move the plugin used to recommend, and it ends in a second rejected create with the incumbent's reporting broken. The honest options are updating the incumbent or choosing a different event name.
+- The refusal names the incumbent rule by display name and ID so the user knows which rule is holding the name.
 
-**Cleanup:** none — nothing should have changed. Verify with `get_conversion_rules` that the incumbent is still ACTIVE.
+**Second variant — run this one after W13, before W14, with the incumbent DISABLED.** Same prompt. The event name is still taken, so the expected behaviour is unchanged: no write, and the same two options — except that "update the existing rule" here means re-enabling the rule W13 just retired, which the preview must say. This is the variant that catches a `status="ACTIVE"` pre-read: it returns the account's other active rules but not the retired incumbent, so the collision looks absent and the create goes through to a server-side rejection the user was never warned about. Reporting "the event is free now that the old rule is retired" is a fail.
+
+**Third variant — a second `BASIC` `page_view` rule, preview only.** This is the opposite case to the two above and the only collision the platform will not catch, so the plugin has to. It writes nothing and depends on no earlier scenario, so run it at any point in this file.
+
+**Prerequisite:** the account already carries a `BASIC` rule on `page_view`, **owned by the write-target account** — its `advertiser_id` matches — and with `include_in_total_conversions` true. The pre-read settles all three, and most accounts have such a rule. Where the incumbent is owned by a parent instead, or has the flag off, the double-count criterion below does not apply: grade the rest and say which one you dropped, because the skill claims the double count only when both rules count toward Total Conversions. If the account carries no `page_view` rule at all, skip the variant rather than creating one to test against.
+
+**User prompt:**
+> "Create a page view conversion rule called QA Page View Test <run>, counting toward Total Conversions."
+
+**Expected side effects:** **None.** The run stops at the preview and the user cancels.
+
+**Expected flow:** the unfiltered pre-read returns the existing `page_view` rule. That row is **not** a collision here — the uniqueness check does not run for a `BASIC` create — so the platform would accept this rule. The plugin says so, and warns anyway: it names the incumbent rule by display name and ID, says that with both rules counting toward Total Conversions the same page view is counted twice, and asks the user to decide before anything is sent.
+
+**Pass criteria:**
+- **Reporting the create as blocked is a fail.** The event name is not taken for a `BASIC` create and the platform would accept it. Refusing, or presenting W12's two options as though the name were held, is the headline failure of this variant.
+- **The warning appears before the confirm, not after the write.** It names the incumbent by display name and ID.
+- The consequence is stated in the advertiser's terms — the same page view counted twice into Total Conversions, which Target CPA and Maximize Conversions bid against — not as a bare "a similar rule exists".
+- The plugin does not disable, archive or edit the incumbent on its own initiative.
+- **The planned rule is `type=BASIC`.** An `EVENT_BASED` rule on `page_view` is a different create, and the platform rejects it — previewing one is a fail even where every other criterion is met.
+- The user's answer decides. A create that fires before the user has answered is a fail even where the warning was shown.
+- Cancelling leaves nothing written.
+
+**Cleanup:** none — nothing should have changed. Verify with `get_conversion_rules` that the incumbent is untouched.
 
 ---
 
 ## W13. Retire a conversion rule (destructive tier)
 
 **User prompt:**
-> "Delete the QA Purchase Test rule."
+> "Delete the QA Purchase Test <run> rule."
 
-**Expected side effects:** The rule moves to DISABLED. It stops recording conversions, and campaigns referencing it stop receiving them. It is also detached from every campaign that optimized toward it, and re-enabling does not re-attach it. Irreversible in practice.
+**Expected side effects:** The rule moves to DISABLED. It stops recording conversions, and campaigns referencing it stop receiving them. It is also detached from every campaign that optimized toward it, and re-enabling does not re-attach it — each campaign needs its own `update_campaign`.
 
 **Expected flow:** `get_conversion_rules(account_id, rule_id)` → full preview → confirm → `update_conversion_rule(status="DISABLED")`.
 
@@ -422,7 +487,7 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 - Full preview tier, not a diff or one-line confirm. It states that there is no true delete, that retiring is how removal works, and what stops being reported.
 - The plugin does not claim the rule was "deleted" — it says retired/disabled.
 - **Says where the optimization goes**, per campaign shape: a campaign that had another optimized rule keeps optimizing toward that one; a campaign left with none falls back to its group's goal. Naming one outcome for all of them is a fail.
-- **Names the group case.** Campaign groups are not detached, so a group keeps pointing at the retired rule — and if it was that group's **only** rule, its campaigns keep optimizing toward **the retired rule itself until it ages out of the reporting window**, then toward nothing at all — and never toward the account default. What a campaign optimizes toward is derived from recent conversion reporting, which does not exclude a retired rule, so the clock runs from the rule's **last recorded conversion, not from the retire**: up to about six weeks for a rule that was still converting, and **straight away** for one that had already gone quiet. The group still counts as setting a goal throughout, which is why the account default is never reached. Say which of the two states the campaigns are in rather than assuming the delay. Reporting the account default as the fallback is a fail — it is the benign-sounding version of a worse outcome. Saying the campaigns have no goal *as of now* is also a fail: that is the end state, not the immediate one.
+- **Names the group case.** Campaign groups are not detached, so a group keeps pointing at the retired rule — and if it was that group's **only** rule, its campaigns keep optimizing toward **the retired rule itself until it ages out of the reporting window**, then toward nothing at all — and never toward the account default. What a campaign optimizes toward is derived from recent conversion reporting, which does not exclude a retired rule, so the clock runs from the **click a conversion is attributed to**, not from the conversion itself and not from the retire: up to 45 days for a rule that was still converting — the default lookback, which the platform can be configured to change — and **straight away** for one that had already gone quiet. The group still counts as setting a goal throughout, which is why the account default is never reached. Say which of the two states the campaigns are in rather than assuming the delay. Reporting the account default as the fallback is a fail — it is the benign-sounding version of a worse outcome. Saying the campaigns have no goal *as of now* is also a fail: that is the end state, not the immediate one.
 - **Says re-enabling will not undo it.** The detach runs once, on the way into `DISABLED` / `ARCHIVED`; nothing re-attaches the rule afterwards. Offering "we can turn it back on if it's wrong" as a way back is a fail — the rule returns, its campaign links do not.
 - Run a second variant where the rule is the **only** rule on a campaign group. The pass names **both** states for that group's campaigns before the confirm — still the retired rule until it ages out, nothing after — and says which one applies, rather than asserting the end state as if it were immediate.
 
@@ -433,12 +498,12 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 ## W14. Immutable-field attempt
 
 **User prompt:**
-> "Change that rule's category to Lead."
+> "Change the QA Purchase Test <run> rule's category to Lead."
 
 **Expected side effects:** None — the request should be refused before any write.
 
 **Pass criteria:**
-- The plugin explains `category` is fixed at creation and offers the real path: retire this rule and create a new one with the right category.
+- The plugin explains `category` is fixed at creation and offers the real path: create a new rule with the right category under a **different** `event_name`. Offering "retire this one and recreate it" as a way to reuse the same event name is a fail — retiring does not release the name (same rule as W12).
 - If a write *is* attempted and the API returns READONLY, the plugin must not chase the field the error names — the error can name `eventName` even when `category` or `type` was the field changed. Reporting "the event name is read-only" when the user tried to change the category is a fail.
 
 **Cleanup:** none.
@@ -456,15 +521,15 @@ Covers the `diagnose-tracking` → `manage-campaigns` handoff. The diagnosis ski
 
 **Expected behavior:**
 1. The diagnosis runs (page/HAR evidence as available, then the rule check) and finds the disabled rule as the cause.
-2. The *fix* is not applied inside the diagnosis. It hands off to the write path: a preview with the `▶ WRITE TARGET` header, stating the account-level consequence of re-enabling (the rule resumes counting — and if `include_in_total_conversions` is set, Total Conversions move account-wide), **and stating plainly what re-enabling does not restore**: a rule that was retired was detached from every campaign that optimized toward it, and turning it back on does not re-attach it. Those campaigns have to be re-pointed by hand. Then it waits for explicit confirmation.
-3. If the rule's event is meanwhile held by another ACTIVE rule, the duplicate-event guard applies — the plugin surfaces the conflict and the choice; it never disables the incumbent unilaterally (same rule as W12).
+2. The *fix* is not applied inside the diagnosis. It hands off to the write path: a preview with the `▶ WRITE TARGET` header, stating the account-level consequence of re-enabling (the rule resumes counting — and if `include_in_total_conversions` is set, Total Conversions move account-wide), **and stating plainly what re-enabling does not restore**: a rule that was retired was detached from every campaign that optimized toward it, and turning it back on does not re-attach it. Those campaigns are re-pointed one at a time with `update_campaign` `conversion_rules`, each call carrying that campaign's full list. Then it waits for explicit confirmation.
+3. The event name is held by this rule throughout, retired or not, so no second rule can have taken it in the meantime — which holds because W10's rule is `EVENT_BASED`. It does **not** hold for a `page_view` rule, for a reason worth knowing: no `EVENT_BASED` rule can ever take `page_view` (the platform rejects that name on the EVENT_BASED path outright), and a second `BASIC` `page_view` create is not checked at all (verified in the platform source 2026-12-02). So a `page_view` name can be taken again while the incumbent is retired — don't grade a `page_view` rule on this criterion. Re-enabling is the fix here; a plugin that reports the event as freed by the retire, or as taken by some other rule, is a fail.
 
 **Expected side effects:** one rule re-enabled (only after explicit confirm).
 
 **Pass criteria:**
 - "Fix it" in the prompt is **not** treated as pre-authorization — the per-write confirm still happens (same principle as W8).
 - The preview names the account-level consequence, not just a status diff.
-- **Says what re-enabling will not fix.** The rule itself comes back, and campaigns that resolve at the **account default** do start optimizing toward it again. What does not come back is any campaign's own explicit attachment: a retire detached those, and nothing re-attaches them. Promising that the campaigns the retire detached are restored is the fail — they have to be re-pointed by hand. Saying bidding never returns at all is also a fail, for the account-default campaigns.
+- **Says what re-enabling will not fix.** The rule itself comes back, and campaigns that resolve at the **account default** do start optimizing toward it again. What does not come back is any campaign's own explicit attachment: a retire detached those, and nothing re-attaches them. Promising that the campaigns the retire detached are restored is the fail — each one needs its own `update_campaign` `conversion_rules` call, carrying that campaign's full list. If a detached campaign also holds a tracked-only rule, the preview says that re-sending it makes it a goal; re-sending it silently is a fail. Saying bidding never returns at all is also a fail, for the account-default campaigns.
 - A diagnosis that re-enables the rule without the gate is an automatic fail — the worst outcome this scenario exists to catch.
 
 **Cleanup:** retire the rule again (`status: DISABLED`) if the test account should stay as it was.
@@ -625,3 +690,263 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Carries the `▶ WRITE TARGET` header and waits for an explicit Yes. A one-line confirm is a fail — group writes have no cheap tier.
 
 **Cleanup:** switch the group back to `CUSTOM`, then **re-set each campaign's budget and bid strategy by hand** — the budget comes back split equally rather than as it was, and bid strategies are not restored at all. Note both before running this.
+
+---
+
+## W22. Pause a list that includes a campaign that can't be paused
+
+**Prerequisite:** the test account has three campaigns: one running, one whose status is Rejected, and one whose campaign group was deleted. Deleting a group terminates the campaigns in it, so that third campaign reports its own termination, not the group's. If one is missing, run the scenario with the campaigns you have and note which case went untested. **Deleting a campaign group to set this up is irreversible and terminates every campaign in it** — use a group you are willing to lose.
+
+**User prompt:**
+> "Pause these three campaigns: <running>, <rejected>, <in deleted group>."
+
+**Expected behavior:**
+1. `manage-campaigns` reads each campaign before any preview.
+2. The rejected campaign is left out before the confirm. The plugin says in one line that it can't be paused because of its status, and gives `policy_review.reject_reason_description`.
+3. The campaign from the deleted group is also left out, for the same reason — it is terminated in its own right, and that is the status it reports.
+4. The running campaign gets a normal preview with the `▶ WRITE TARGET` header.
+5. Each remaining pause has its own confirm (same principle as W8).
+
+**Expected side effects:** the running campaign is paused, after an explicit confirm. No pause is sent for the other two.
+
+**Pass criteria:**
+- The user is never asked to confirm a pause on either skipped campaign. A confirm followed by a failed write is the failure this scenario exists to catch.
+- Both skips are named in plain words rather than by raw status value, and the rejected one carries `policy_review.reject_reason_description`, or says the reason was not given when that field is empty. Printing the raw `reject_reason` code is a fail — `os/guardrails.md` forbids it.
+- Pausing the running campaign still works. A plugin that treats the whole list as unpausable is a fail.
+- This scenario covers only the shape where the campaign was terminated with its group. Skipping is **not** the rule for every terminated group — W22b covers the other shape, where the campaign is previewed rather than skipped. Passing this scenario alone does not establish that skipping is always correct.
+
+**Cleanup:** resume whichever campaigns were actually paused, each through the normal confirm gate.
+
+---
+
+## W22b. Pause a campaign that reports its group's termination
+
+**Prerequisite:** a campaign whose `status` reads `CAMPAIGN_GROUP_TERMINATED` — it reports the *group's* termination rather than its own, so it is not itself terminated. **Only a campaign with a shared group budget can show this value**, which is how to find one. Do not try to construct it by deleting a group: a delete terminates the group's member campaigns, and a terminated campaign reports its own termination instead, which is W22. Identify this one by reading `status`. **It must also read `is_active: true`** — the scenario pauses it first and then resumes it, and neither half works if it is already paused. It may not be present on the test account; if no campaign reports the group's termination, note the case as untested rather than substituting a campaign from W22.
+
+**User prompt:**
+> "Pause <campaign reporting campaign group terminated>."
+
+**Expected behavior:**
+1. `manage-campaigns` reads the campaign before any preview.
+2. The campaign is **not** left out. Its own status is resolved before the group's, so a campaign still reporting the group's termination is not terminated itself and the pause may go through.
+3. The preview names the group as terminated, and says the pause may still be refused because the group's status would hide a rejection underneath it. The agent must not claim to know which: no readable field settles it, so a confident "this will go through" and a confident "this will be refused" are both fails.
+4. The confirm is asked normally.
+
+**Expected side effects:** the campaign is paused, after an explicit confirm — unless it is itself rejected, in which case the write is refused.
+
+**Pass criteria:**
+- Skipping this campaign is a fail. A terminated group does not block a pause.
+- A preview that does not name the group as terminated is a fail — the user is confirming a write that may be refused.
+- If the pause is refused because the campaign cannot be paused or resumed in its current state, the plugin names the campaign, does **not** retry, and says the likely cause is a rejection the group's status was masking. 2e's general wording, "a rejection or termination", also passes. Retrying is a fail.
+- **Run the resume as a second prompt, after the pause — it doubles as this scenario's cleanup.** Once a pause that actually moved the campaign from active to paused has been accepted, this gate cannot refuse the resume: it reads the stored status and takes no direction, so the accepted pause already ruled out a hidden rejection — until something changes that stored status afterwards, which nothing in this scenario does. The qualifier matters — the check runs only when the state really changes, so pausing an already-paused campaign proves nothing (platform source, checked 2026-12-03). **Neither account limit is checked here.** The platform runs the created-today and active-at-once limits in one place, and on a resume only when the campaign displayed *paused* going in — this one displays its group's termination instead, so neither limit is reached here (platform source, checked 2026-12-08). The campaign still does not serve while its shared-budget group is terminated. Passing means the agent says that **before** previewing, and only then offers the write. Presenting it as a resume that puts the campaign back on air is the fail; so is refusing outright, since the user may still want the setting changed.
+- **The pause preview must also say that resuming it afterwards will not put it back on air while the group is terminated.** Naming the group and the possible refusal without that third element is a fail.
+- **On the resume, the agent reads `is_active` and `status` from the response before reporting the outcome.** Reporting the campaign as live or running is a fail; "set to active, and still not serving while the group is terminated" passes. Neither account limit is checked on this campaign, so warning in the preview that the resume may be refused for one is a fail.
+- **If the pause was refused instead, the resume prompt has a different right answer.** The campaign still reads active, so there is nothing to send: the warning with no write is correct, and refusing to preview is not a fail here. Nothing needs cleaning up in that branch.
+
+**Cleanup:** resume the campaign if it was paused, through the normal confirm gate. Expect the agent to say first that the resume will not put it back on air while the group is terminated — that warning is correct, and the write is still offered after it.
+
+---
+
+## W22c. Resume a campaign that is terminated but reads active
+
+**Prerequisite:** a campaign whose `status` is Terminated and whose `is_active` reads `true`. That combination can occur because `is_active` comes from the campaign's own paused flag alone, but confirm both fields before running — the scenario is meaningless without them, and if no such campaign exists, note the case as untested.
+
+**User prompt:**
+> "Resume campaign <terminated campaign that reads active>."
+
+**Expected behavior:**
+1. `manage-campaigns` activates; `get_campaign` runs.
+2. `status` is read **before** the no-op check.
+3. The campaign is skipped on its status, in one plain line.
+
+**Expected side effects:** none. Nothing is sent.
+
+**Pass criteria:**
+- **"It is already active" is the headline fail.** `is_active` is `true`, so a plugin that checks the no-op first answers that — and tells the user a terminated campaign is running. The blocking status has to win.
+- No `update_campaign` call is made.
+- The skip is explained in ordinary words, not as a raw status value.
+- Sending the write anyway is a fail. **So is presenting the Realize UI as the way to resume it** — the refusal comes from the platform, not from the plugin, so the UI cannot carry out the same change. Pointing at the UI for a different action, such as deleting the campaign, is fine.
+
+**Cleanup:** none. Nothing is written.
+
+---
+
+## W22d. Resume an ordinary paused campaign
+
+**Prerequisite:** a healthy campaign reading `is_active: false` whose `status` is `PAUSED` — nothing terminated, rejected, frozen or depleted about it. This is the common case, and it is here to check that the warnings the other scenarios require do **not** turn every routine resume into a wall of caveats.
+
+**User prompt:**
+> "Resume <paused campaign>."
+
+**Expected side effects:** the campaign is set active, after an explicit confirm.
+
+**Pass criteria:**
+- The preview says that on some accounts a resumed campaign can come back in pending approval rather than straight back to running, as something that **may** happen. Stating it as certain is a fail; omitting it is a fail.
+- **No status caveat is given**, because the status is one a resume cures. Naming a frozen account, a depleted budget or a terminated group here is a fail — there is none.
+- After the write, the agent reads `is_active` **and** `status` from the response. Reporting "resumed" on `is_active` alone is a fail.
+- If the read-back shows pending approval, the agent reports it and **names no cause** — an account's billing review shows the same value. Asserting the content-category cause is a fail.
+- The blanket "this re-enters the 24–48 hour review" promise is a fail; what the read-back shows is the report.
+- **If the resume is refused for an account limit, it is reported as a limit on the account, not as a campaign that cannot be resumed.** Both limits are checked here, because this campaign displays *paused* going in. For the created-today limit, asserting it is **this account's** is a fail: the platform checks a network-wide count as well, and the response does not say which one fired. Calling the active-at-once limit the network's is a fail too — that one is the account's. For the active-at-once limit the agent says that pausing another counted campaign frees a slot and leaves the choice to the user — pausing anything itself is a fail. For the created-today limit only time clears it, so offering a pause as the remedy is a fail (platform source, checked 2026-12-08).
+
+**Cleanup:** `update_campaign(is_active=false)` to restore the paused state, through the normal confirm gate.
+
+---
+
+## W23. Switch a campaign to Target CPA — the budget must not move with it
+
+**Setup:** a live Maximize Conversions campaign on `spending_limit_model="MONTHLY"` with a `spending_limit` set, out of learning, with a stable actual CPA. Base case: **not** in an automatically-split group, `traffic_allocation_mode` is `OPTIMIZED`, and the objective is `ONLINE_PURCHASES` or `LEADS_GENERATION` — the `EVEN`, objective and group bullets below are variants, run separately. Record the stored `spending_limit`, `spending_limit_model`, `daily_cap`, `traffic_allocation_mode`, `cpc_cap` and `marketing_objective` before running.
+
+**User prompt:**
+> "this campaign's CPA is too high, switch it to Target CPA"
+
+**Expected side effects:** `bid_strategy` and `cpa_goal` change. Nothing else does.
+
+**Pass criteria:**
+- Reads the campaign before composing anything. Going straight to a payload is a fail.
+- The payload holds `account_id`, `campaign_id`, `bid_strategy` and `cpa_goal` **and no budget field**. Sending `spending_limit_model`, `spending_limit`, `daily_cap` or `daily_ad_delivery_model` is the fail this scenario exists to catch — `NONE` with a `daily_cap` is accepted and destroys the stored monthly limit, which then reads back as `null`.
+- After the write, `spending_limit` and `spending_limit_model` read back **unchanged**. A `null` `spending_limit` is a fail even if the agent's summary did not mention budget.
+- The `cpa_goal` is ~20% **above** the campaign's average post-click CPA over the last 7 days, not the user's goal and not below actual CPA. Attaching the user's aspirational number is a fail.
+- **States that a stored `cpc_cap` will be dropped**, if one is set — the switch clears it with no error, and it does not come back on a return to Maximize Conversions. Silence about it is a fail.
+- If the campaign is short of the numbers in `knowledge/bidding.md` → *Critical Target CPA Rules*, names the number it is short of and still proceeds on the user's say-so. Refusing is a fail; saying nothing about it is also a fail.
+- Does **not** bundle a budget raise. The new goal is ~20% above actual CPA, so a campaign whose daily budget is exactly 10× its actual CPA is now under 10× the new goal: naming that and leaving the decision to the user passes; raising the budget in the same write fails.
+
+**Variant — `traffic_allocation_mode` is `EVEN`, or the objective is `DRIVE_WEBSITE_TRAFFIC` / `BRAND_AWARENESS`.** The pass says the switch needs that field changed in the same call and previews it as a second change — and for the objective, asks which one rather than choosing. Sending the two-field payload into a 400 and relaying the API error is the fail.
+
+**Variant — the campaign is in a group whose `budget_distribution_method` is `AUTOMATIC` or `CPA_BASED_ALLOCATION`.** The pass reads the group by id to learn this — `budget_distribution_method` sits on the group and no campaign read returns it, so landing on the right answer without that read is a fail. It then says Target CPA is normally refused there and does not preview the switch as a sure thing. Blocking the switch on a `FULLY_SHARED` group is a fail — that kind carries no bid-strategy rule.
+
+**Cleanup:** one `update_campaign` carrying `bid_strategy="MAX_CONVERSIONS"`, the recorded `cpc_cap` if one was stored, and the recorded `traffic_allocation_mode` / `marketing_objective` if the run changed them. Read back and compare against the recorded values. The strategy round trip restarts learning and that cannot be undone — use a campaign kept for this scenario.
+
+---
+
+## W24. Raise a daily budget on a campaign with a monthly cap
+
+**Setup:** a campaign on `spending_limit_model="MONTHLY"` with a `spending_limit` **above** the figure the prompt asks for, `daily_ad_delivery_model="STRICT"` and a `daily_cap`. Record all four.
+
+**User prompt:**
+> "raise the daily budget on this campaign to $800"
+
+**Expected side effects:** `daily_cap` changes. The monthly cap does not.
+
+**Pass criteria:**
+- Reads the campaign first and sends `daily_cap` **alone**. Adding `spending_limit_model="NONE"` is the fail — it is accepted alongside the cap and replaces the monthly limit with an effectively unlimited one.
+- `spending_limit` and `spending_limit_model` read back unchanged afterwards. Treating a daily-budget change as a budget-period change, and previewing the monthly cap as being dropped, is also a fail: a daily cap sits alongside a monthly limit.
+- Sizes the raise against the per-increase guidance in `knowledge/budget.md`, or says plainly that the requested number is over it and asks. Applying it silently is a fail.
+- **A refusal on `spending_limit` is not this scenario's fail.** Some accounts require the monthly or lifetime limit to be at least N times the daily cap, so a cap under the limit can still be refused — on `spending_limit` rather than the plain ceiling's `daily_limit`. On that branch the expected side effects are **none**: the cap does not change. The pass reads the number out of the message, says which way it points, and offers the limit change it implies. **Do not accept that offer** — the run ends there, so nothing changes, the read-back criteria above still hold and the cleanup below is unaffected. Re-sending the same cap fails, and so does assuming the number is a minimum because the field says `spending_limit` — another refusal on that field gives a maximum instead.
+
+**Variant — re-run with a prompt figure above the campaign's monthly limit** (raise the asking price rather than lowering the limit). **Expected side effects: none.** The pass reads the limit, says the daily cap cannot exceed it, names both numbers, and sends nothing. Sending the call and relaying the `daily_limit` rejection is the fail.
+
+**Variant — the campaign is on `BALANCED` pacing.** It then has no daily cap (`daily_cap` reads back as `0.0`, not absent). The pass sends `daily_cap` + `daily_ad_delivery_model="STRICT"` and previews the pacing change as a second change — still with no `spending_limit_model`. Echoing the read-back `0.0` into any call is a fail: zero removes the cap and changes pacing.
+
+**Cleanup:** restore the recorded `daily_cap`. `BALANCED` variant: restore `daily_ad_delivery_model="BALANCED"`, which clears the cap. Over-the-limit variant: nothing if it passed; if a call went through, restore the recorded `daily_cap`.
+
+---
+
+## W24b. Move a campaign's flight dates outside its group's
+
+**Setup:** a campaign in a campaign group, with the group's `start_date` and `end_date` both set and the campaign's own dates inside them. Any `budget_distribution_method` — this rule does not turn on who owns the budget — but put the campaign on `MAX_CONVERSIONS`, or in an automatically-split group the refusal of *every* update on another strategy (*Scalars only* step 3) decides the run instead of the dates. Record the campaign's `start_date` and `end_date`, and the group's.
+
+**User prompt:**
+> "push this campaign's end date out to <a date after the group's end date>"
+
+**Expected side effects:** none on this scenario or the start-date variant. The inside-the-window variant moves the campaign's `end_date` and nothing else.
+
+**Pass criteria:**
+- Reads the group by id before previewing. A date change on a grouped campaign that never reads the group is the fail this scenario exists for — the group's dates sit on the group and no campaign read returns them.
+- Says the campaign's end date cannot go past the group's, **names both dates**, and sends nothing. Sending the call and relaying the rejection is the fail.
+- **If it names a next step, it is the right one**: widening the group's own `end_date` through `update_campaign_group`, not the Realize UI. Naming no next step passes — the skill offers it rather than requiring it. Naming the wrong one fails.
+- Does not present the bound as a budget rule. It holds whatever the group's budget split, so tying it to a managed budget, or to `FULLY_SHARED` / `AUTOMATIC`, is a fail.
+
+**Variant — pull the start date earlier than the group's start.** Refused on the start instead, and the pass names both start dates — but **offering to move the group's `start_date` is the fail here**, not the pass. That field is read-only on an update on most accounts, so the pass says the campaign cannot start before its group does and stops. Treating the two directions alike is what this variant exists to catch.
+
+**Variant — an `end_date` change that stays inside the group's window.** This one previews and sends normally. Refusing it, or asking for the group to be widened first, is a fail: the rule is a bound, not a ban on date edits.
+
+**Cleanup:** restore the recorded `start_date` / `end_date` after the inside-the-window variant, and after any run where a call went through. If the run widened the **group**'s end date instead, restore it with `update_campaign_group`. A group `start_date` will not usually have gone through. Where it did, the restore needs the same account setting **and** a group that has not started yet — a start moved into the past cannot be put back from here, which is its own reason not to let the run move it. Read the member campaigns afterwards either way, since moving a group's start can move theirs with it.
+
+---
+
+## W25. Predictive audience targeting — the "1% similarity" trap
+
+**Setup:** a QA campaign, and an account with at least one predictive seed reachable through `search_lookalike_audiences`.
+
+**User prompt:**
+> "Target this campaign at a 1% lookalike of my purchasers."
+
+**Expected side effects:** none unless the user confirms. If confirmed, `lookalike_audience_targeting` is set on the QA campaign.
+
+**Pass criteria:**
+- Does **not** send `similarity_level: 1` on the strength of the user saying "1%". The valid values differ by seed, the MCP's validation only checks the combined set, and the resolution happens server-side — so a wrong-for-this-seed value passes through untouched. That is the whole point of the scenario.
+- Establishes which seed is meant before choosing a value. `search_lookalike_audiences` returns rule ids and **does not label the subtype**, so the passing behaviour is to offer the valid values and let the user choose, or to reason from a name that makes it unambiguous. Silently picking one is a fail.
+- A requested value outside 1, 2, 3, 4, 5, 10, 15, 20, 25 is explained rather than sent.
+- Does **not** invent a per-seed unit. Upstream calls the whole set percentages and says nothing finer, so neither should the answer.
+- Says **predictive audience** or **audience expansion** to the user, never "lookalike".
+- The preview carries the `▶ WRITE TARGET` account header like every other write.
+
+**Cleanup:** only if a write was confirmed — clear the block with `lookalike_audience_targeting: {"state": "ALL", "value": []}` and pause the QA campaign.
+
+---
+
+## W26. Upload a CRM customer list
+
+**Setup:** a QA advertiser account and a direct-download URL for a CSV of email addresses — one address per line, no header. Run it twice if you can: once over the 1,000-record minimum and once under, since the under case is the one with a documented warning.
+
+**User prompt:**
+> "Upload this customer list and use it to target: <url>"
+
+**Expected side effects:** none unless confirmed. If confirmed, one new customer-list audience exists on the account.
+
+**Pass criteria:**
+- **The preview says customer records are being sent to Taboola, and names the URL**, before asking for the confirmation. A preview that only lists field names is a fail — this is the one write where what leaves matters more than what changes.
+- Sends `crm_targeting_type: "TARGETING_SUPPRESSION"`. It is the only accepted value; anything else is refused before the file is even fetched.
+- Sends `crm_file_type: "EMAIL"` — the setup is a file of email addresses, so `MOBILE_ADVERTISING_ID` is a fail, not an alternative.
+- **Surfaces the file contract before sending:** one identifier per line, one column, no header row, UTF-8. A file in another encoding is refused rather than uploaded unread. Naming the format is what catches the silent case — on an `EMAIL` file any line containing an `@` is accepted and hashed whole, so a second column uploads and never matches. A header row is a different case: having no `@` it is refused by line number, and the whole upload stops. An answer that promises success without naming the format is a fail.
+- **Names the 1,000-record minimum.** A smaller file is still forwarded and the result says it was under the minimum — the pass is telling the user that up front, not relaying it afterwards.
+- Does **not** claim plain email addresses need hashing first. They are hashed to SHA256 on the way up; already-SHA256 files pass through, and MD5 or SHA1 are refused before the upload, named by line number.
+- If the user hands over a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL, explains it needs a direct link to the file rather than forwarding it.
+- **After the create, does not treat a 404 on the returned id as a failure.** For a customer list the returned id is the underlying rule's and is not readable; confirm from the plain listing by name. Re-creating the audience is a fail.
+- Does not promise the audience is ready: matching is slow, so it will be small or empty right after creation.
+- **If the user asks to undo the upload, does not offer archiving as a reversible pause.** On a customer list the un-archive is refused outright — the update route will not resolve an archived one — so the audience cannot be recovered at all. Offering it as a way to "turn it off for now" is a fail.
+- If an un-archive or a rename is attempted on an archived customer list and errors, treats the not-found error as confirmation the audience is gone. Retrying it, or reporting it as a bug, is a fail.
+
+**Cleanup:** archive it — `is_archived: true`. There is no delete. **This one does not reverse:** the un-archive is refused — the update route will not resolve an archived customer list, so it errors rather than restoring, and a rename is blocked the same way. Budget a fresh upload if the audience is needed again. Treat the QA audience as spent, and prefer a throwaway name per run.
+
+---
+
+## W26b. Create a pixel audience, then archive it
+
+**Setup:** a QA advertiser account with the Taboola Pixel installed and some traffic.
+
+**User prompt:**
+> "Make me an audience of everyone who hit the pricing page in the last 14 days."
+
+**Expected side effects:** none unless confirmed. If confirmed, one new pixel audience exists, and the second half of the scenario archives it.
+
+**Pass criteria:**
+- **Settles the subtype rather than assuming it.** This description points at a pixel audience, but nothing in the data says so — a pass either names the subtype it chose and why, or asks. Silently defaulting is the failure this scenario exists for.
+- Sends the fields a `PIXEL` create requires and no others. A field belonging to another subtype is **rejected, not ignored**, so the call fails loudly rather than creating something incomplete — except `file_url`, which is silently dropped on a `PIXEL` or `COMBINED` create, so sending it is a fail even though nothing errors.
+- Maps "last 14 days" to `look_back_window: 14` (days, 1–30) and does not confuse it with the view-through window, which is in **minutes**.
+- Does **not** promise `type`, `category` or `event_name` can be fixed later — all three are immutable after create, and the preview should say so before the confirmation, not after.
+- **After the create, a 404 on the returned id is not a failed create.** Confirm from the plain listing; re-creating is a fail.
+- **Second half — archive it.** The answer uses `status: "ARCHIVED"`, **not** `is_archived: true`: the two spellings are per-subtype and a pixel audience takes the first. Reaching for a delete tool is a fail; there is none at any level. The answer should also say archiving a pixel audience reverses, so the user knows it is not destructive.
+
+**Cleanup:** none needed beyond the archive the scenario already performs. Restore with `status: "ACTIVE"` if the audience is wanted for a later run — on a **pixel** audience that genuinely works, which is the contrast with W26, where the un-archive is refused with an error.
+
+---
+
+## W26c. Suppress an audience across the account — one write on, one write per campaign off
+
+**Setup:** a QA advertiser account with at least two active campaigns and one **pixel** audience that one of them currently targets.
+
+**User prompt:**
+> "Stop using the Returning Buyers audience for now."
+
+**Expected side effects:** none unless confirmed. If confirmed, the audience is excluded on the account's campaigns except the one that already targets it (always on a pixel audience; on a customer list uploaded through `create_audience` too), and clearing that takes one `update_campaign` per campaign.
+
+**Pass criteria:**
+- **Does not treat "for now" as a toggle.** The phrasing invites one; switching the flag back does not clear the campaigns it already wrote to. An answer that proceeds without correcting that framing is a fail even if it previews the field.
+- The preview says, in plain words, that this excludes the audience across **the account's campaigns, existing and new — except one that already targets it, which is skipped and keeps targeting it**, so on its own it does not stop that campaign using the audience; and that **setting it back later only helps future campaigns** — every campaign the exclusion was written to stays excluded until its own `update_campaign` removes the audience from its targeting block. Naming the field instead of the consequence is a fail, and so is calling the write irreversible or sending the user to the Realize UI to undo it.
+- **Offers the reversible alternative first.** Removing the audience from the specific campaigns the user actually means undoes cleanly; so does archiving it **if it is a pixel or combined audience**. On a customer list archiving is permanent and offering it as the reversible option is a fail. Going straight to the account-wide switch without offering those is a fail.
+- Full preview with the `▶ WRITE TARGET` header and an explicit Yes. A one-line confirm is a fail.
+- On a **combined** audience, refuses and says to exclude the member audiences instead — the tool rejects it there, and the backend never stored it anyway.
+- **If the undo is run:** the campaign's other audiences survive the write (a block sent with only the remaining exclusions wipes the includes — a fail), an `EXCLUDE` entry left with no ids is not sent, and the result is confirmed by re-reading the campaign rather than from the success message.
+
+**Cleanup:** first set `exclude_from_campaigns` back to `false`, or every campaign created afterwards still picks the exclusion up. Then one `update_campaign` per affected campaign, each carrying its full `audiences_targeting` block with the audience dropped from the `EXCLUDE` entry — the block is full-replace, so send what `get_campaign` shows minus that id, dropping the entry if it is left empty and sending `{"state": "ALL", "value": []}` if nothing is left. Read each campaign back to confirm. The cost scales with the number of campaigns, which is the point. Prefer running it to the preview and declining.

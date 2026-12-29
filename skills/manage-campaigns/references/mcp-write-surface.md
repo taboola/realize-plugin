@@ -14,7 +14,7 @@ Required fields on every create call:
 | `name` | string | Internal campaign name. See `knowledge/campaign-structure.md` for grouping + objective rules; no platform-imposed naming convention. |
 | `marketing_objective` | enum | One of: `BRAND_AWARENESS`, `DRIVE_WEBSITE_TRAFFIC`, `LEADS_GENERATION`, `ONLINE_PURCHASES`, `MOBILE_APP_INSTALL`. Required on every create. **Also editable on update** — `update_campaign` accepts it and the API has no read-only check on it for campaigns — but the write can still be refused three ways: without the edit permission it returns 403; a switch to `DRIVE_WEBSITE_TRAFFIC` or `BRAND_AWARENESS` is rejected while `bid_strategy` is `TARGET_CPA`, so the objective and the bid strategy often have to change in one call; and the tool's own text warns that some transitions are refused mid-flight — a claim with no platform check behind it, unlike the first two. Preview it as a change that may be refused, not as a certainty, and never as a re-create. (The read-only-unless-enabled rule belongs to campaign *groups*, not campaigns — see §3c. First two causes and the group rule verified against platform source 2026-11-04; the third is the tool's own text.) |
 | `branding_text` | string | Shown publicly under each item. Use the brand name or product line. |
-| `spending_limit_model` | enum | One of `NONE`, `MONTHLY`, `ENTIRE`. Omit all four omittable budget fields (named under *Campaign groups and the budget they own*, below in this section) in a managed-budget group — anything but `CUSTOM`. Otherwise use `NONE` + `daily_cap` + `daily_ad_delivery_model="STRICT"` for a daily cap. Use `MONTHLY` or `ENTIRE` + `spending_limit` for monthly cap / lifetime (flight total). **Required only when `campaign_group_id` is absent.** With a group set, it must be **omitted entirely** in any managed-budget group — `FULLY_SHARED` and `AUTOMATIC` / `CPA_BASED_ALLOCATION` alike, not just `AUTOMATIC` — and omitting it there is safe: the campaign carries no budget of its own; the group owns and paces it. In a `CUSTOM` group it is optional, but **optional is not harmless**: omit it and the campaign inherits the group's whole budget as its own limit. See *Campaign groups and the budget they own*, below in this section. (Platform source, checked 2026-11-04; the tool text scopes this to `AUTOMATIC` only.) |
+| `spending_limit_model` | enum | One of `NONE`, `MONTHLY`, `ENTIRE`. Omit all four omittable budget fields (named under *Campaign groups and the budget they own*, below in this section) in a managed-budget group — anything but `CUSTOM`. Otherwise use `NONE` + `daily_cap` + `daily_ad_delivery_model="STRICT"` for a daily-only budget — one with no monthly or lifetime limit. Use `MONTHLY` or `ENTIRE` + `spending_limit` for monthly cap / lifetime (flight total). **Required only when `campaign_group_id` is absent.** With a group set, it must be **omitted entirely** in any managed-budget group — `FULLY_SHARED` and `AUTOMATIC` / `CPA_BASED_ALLOCATION` alike, not just `AUTOMATIC` — and omitting it there is safe: the campaign carries no budget of its own; the group owns and paces it. In a `CUSTOM` group it is optional, but **optional is not harmless**: omit it and the campaign inherits the group's whole budget as its own limit. See *Campaign groups and the budget they own*, below in this section. (Platform source, checked 2026-11-04; the tool text scopes this to `AUTOMATIC` only.) |
 | `bid_strategy` | enum | One of: `MAX_CONVERSIONS`, `TARGET_CPA`, `MAX_VALUE`, `SMART` (= Enhanced CPC in UI), `FIXED`. See Section 4 for the per-strategy field-gate matrix. |
 
 Optional but commonly-set scalars:
@@ -22,7 +22,7 @@ Optional but commonly-set scalars:
 | Field | Type | Used for |
 |---|---|---|
 | `spending_limit` | currency | The cap amount. Required when `spending_limit_model=MONTHLY` (monthly cap) or `spending_limit_model=ENTIRE` (lifetime / flight total). For daily-only caps, use `spending_limit_model="NONE"` plus `daily_cap` instead — see the Maximize Conversions example below. |
-| `daily_cap` | currency | Daily spend ceiling. On a **create**, pairs with `spending_limit_model="NONE"` + `daily_ad_delivery_model="STRICT"`. On an update it stands on its own — see the `daily_ad_delivery_model` row below, and `skills/manage-campaigns/SKILL.md` step 5. |
+| `daily_cap` | currency | Daily spend ceiling. A cap and `BALANCED` pacing cannot coexist, so on create send it with `daily_ad_delivery_model="STRICT"` — with `spending_limit_model="NONE"` for a daily-*only* budget, or alongside a `MONTHLY` / `ENTIRE` limit, which it does not replace. **A change of amount on an update takes a different payload**, with no `spending_limit_model`: see §3 → *Changing a daily budget*. A **first** cap on an update is accepted with no pacing field at all, and the platform switches the campaign to `STRICT` itself — see the `daily_ad_delivery_model` row below, and `skills/manage-campaigns/SKILL.md` step 5. |
 | `cpc` | currency | Bid. **Valid only on `bid_strategy=SMART` (Enhanced CPC) or `bid_strategy=FIXED`.** Reject the payload on `TARGET_CPA` / `MAX_CONVERSIONS` / `MAX_VALUE`. |
 | `cpa_goal` | currency | Target CPA. **ONLY valid when `bid_strategy=TARGET_CPA`.** Reject otherwise. |
 | `cpc_cap` | currency | Optional ceiling on per-click cost. **Valid only on `bid_strategy=MAX_CONVERSIONS`** (last-resort lever; sending it on `TARGET_CPA` / `MAX_VALUE` / `SMART` / `FIXED` returns API 400). See `knowledge/bidding.md` "Bid Ceiling for Maximize Conversions". |
@@ -38,7 +38,7 @@ Optional but commonly-set scalars:
 
 ### Campaign groups and the budget they own
 
-A group's `budget_distribution_method` decides who owns the budget, and getting it wrong is a rejected call, not a warning. Read the group before any create-into-group or budget change on a campaign in one.
+A group's `budget_distribution_method` decides who owns the budget, and getting it wrong is a rejected call, not a warning. Read the group before any create-into-group, and before an update of a campaign in one whenever `skills/manage-campaigns/SKILL.md` → *Updating a campaign* → *Scalars only*, step 3 calls for it.
 
 | `budget_distribution_method` | What it means | What the campaign may send |
 |---|---|---|
@@ -87,9 +87,9 @@ All optional; populate where the request specifies. Item-level targeting does no
 
 | Field | Shape | Resolver |
 |---|---|---|
-| `audiences_targeting` | `{state: INCLUDE|EXCLUDE, value: [{type, value: [int IDs]}]}` | `search_audiences` (account-resident, e.g. pixel-built segments, CRM uploads) |
-| `contextual_segments_targeting` | `{state, value: [{type, value: [int IDs]}]}` | `search_contextual_segments` (network-wide marketplace catalogue — demographics, interests, 3P data partners) |
-| `lookalike_audience_targeting` | `{state, value: [{type: INCLUDE, value: [{rule_id, similarity_level}]}]}` | `search_lookalike_audiences` (account-resident lookalike seeds) |
+| `audiences_targeting` | `{state: ALL\|EXISTS, value: [{type: INCLUDE\|EXCLUDE, value: [int IDs]}]}` — **`state` is `ALL` or `EXISTS`, never `INCLUDE`/`EXCLUDE`; those are the inner `type`.** `{state: "ALL", value: []}` clears the block; ids are integers here. | `search_audiences` — every audience on the account, across all subtypes (see `knowledge/audiences.md`) |
+| `contextual_segments_targeting` | `{state: ALL\|EXISTS, value: [{type: INCLUDE\|EXCLUDE, value: [int IDs]}]}` — at most one INCLUDE and one EXCLUDE block, no duplicate ids. | `search_contextual_segments` (network-wide marketplace catalogue — demographics, interests, 3P data partners) |
+| `lookalike_audience_targeting` | `{state: ALL\|EXISTS, value: [{type: INCLUDE, value: [{rule_id, similarity_level}]}]}` — INCLUDE-only, one outer block. **`similarity_level` ∈ 1, 2, 3, 4, 5, 10, 15, 20, 25, and the valid values differ by seed** (CRM 5/10/15/20/25; pixel 5 only; PBP 1-5 — upstream calls the whole set percentages and does not distinguish the PBP values further). The MCP validates membership of the combined set only and leaves the seed-specific resolution to the server, so a wrong-for-this-seed value passes through — never turn a user's "1% lookalike" into `similarity_level: 1` without establishing the seed. **`knowledge/audiences.md` is canonical for all of this — this row is a write-time quick reference, and on any disagreement that file wins.** | `search_lookalike_audiences` (predictive audiences already on the account) |
 
 ### Supply / placement
 
@@ -153,17 +153,31 @@ Use to edit any campaign field after creation. Common patterns:
 
 | Intent | Field(s) to update |
 |---|---|
-| Pause / resume campaign | `is_active` |
-| Change daily budget | `daily_cap` alone; add `daily_ad_delivery_model="STRICT"` when it is the campaign's first cap. **Do not send `spending_limit_model`** unless the user asked to change the budget period — `NONE` would do exactly that. See `skills/manage-campaigns/SKILL.md` step 5. |
+| Pause / resume campaign | `is_active` — refused in one group case, see *The stored bid strategy is checked on every update*, below this table. |
+| Change daily budget | `daily_cap` **alone** — never with `spending_limit_model`; add `daily_ad_delivery_model="STRICT"` when it is the campaign's first cap. Read the campaign first, then run the checks in *Changing a daily budget*, below this table, and `skills/manage-campaigns/SKILL.md` step 5. |
 | Move budget cadence to monthly | `spending_limit_model="MONTHLY"` + `spending_limit` (monthly cap amount) |
 | Move budget cadence to lifetime / entire flight | `spending_limit_model="ENTIRE"` + `spending_limit` (total amount) |
+| Remove a monthly / lifetime limit (move to daily-only) | `spending_limit_model="NONE"` + `daily_cap` **in the same call** — `NONE` with no `daily_cap` in the request body is a 400 even when the campaign already stores one. Add `daily_ad_delivery_model="STRICT"` if the stored pacing is `BALANCED`. Never send `spending_limit` with `NONE`. Only when the user asked for the limit removed — the preview names the limit being dropped, in money. |
 | Block / unblock a publisher | `publisher_targeting` (full block-list — pass the new INCLUDE/EXCLUDE set) |
 | Add per-publisher bid modifier (Enhanced CPC / Fixed Bid only) | `publisher_bid_modifier` |
 | Tighten or broaden targeting | the relevant targeting block (`country_targeting`, `platform_targeting`, etc.) |
-| Add a Target CPA on a Maximize Conversions campaign | switch `bid_strategy=TARGET_CPA` + set `cpa_goal`. **Last-resort lever** per `knowledge/bidding.md`; never at launch, never aspirational. |
+| Add a Target CPA on a Maximize Conversions campaign | switch `bid_strategy=TARGET_CPA` + set `cpa_goal`, and nothing else. **Last-resort lever** per `knowledge/bidding.md`; not at launch, never aspirational. Read the campaign first, and the group by id when it carries one — §6 → *Target CPA — switching a live campaign* lists what makes the switch fail and which read each condition needs. |
 | Add / change tracking | `tracking_code` |
 | Set or change the campaign's conversion goal | `conversion_rules`. **This REPLACES whatever the campaign inherits from its Campaign Group — it is not added to it.** If the campaign is in a group, read the group first and show both sides in the preview: the rules it inherits today, and the campaign-only set it will have afterwards. A user who says "my campaign has no conversion goal" may simply be inheriting one; correct the premise before writing. |
 | Put an ungrouped campaign into a group | `campaign_group_id` (string). **Attach only**, and only when the campaign has no `campaign_group_id` today and the target group's `budget_distribution_method` is `CUSTOM`. Read both the campaign and the group first. |
+
+**Changing a daily budget.** Scalars partial-merge, so `spending_limit_model`, `spending_limit` and `daily_ad_delivery_model` keep their stored values. (Platform source and live payloads, checked 2026-12-01.)
+
+- **A daily cap sits alongside a monthly or lifetime limit** — it does not replace one. A change of amount is the cap alone, whatever period the campaign is on.
+- **Never add `spending_limit_model="NONE"`.** On `MONTHLY` or `ENTIRE` it overwrites the limit with an effectively unlimited one, which then reads back as `null` and cannot be recovered from the read. Removing a limit on purpose is the separate row above.
+- **The new cap cannot exceed the monthly or lifetime limit** — the call is rejected on `daily_limit`. Read the limit first; if the request is over it, name both numbers to the user and send nothing.
+- **A cap under the limit can still be refused, on some accounts.** A per-account setting requires the monthly or lifetime limit to be at least N times the daily cap. The ratio is not readable, so do not try to predict it. That refusal arrives on `spending_limit` rather than `daily_limit` — **but the field alone does not identify it**: other refusals name `spending_limit` too, including one that gives a *maximum* the limit must not exceed. Go by the number the message gives and which way it points: pass it on, offer the limit change it implies, and do not re-send the same cap either way (platform source, checked 2026-12-13).
+- **Stored pacing `BALANCED` means there is no cap yet** (`daily_cap` reads back as `0.0`). Send `daily_cap` + `daily_ad_delivery_model="STRICT"`, still with no `spending_limit_model`, and preview the pacing change as a second change.
+- **Never send `daily_cap: 0` unless the user asked for the cap removed.** Zero removes the cap and takes the campaign off `STRICT` pacing. Never echo a read-back `0.0` — omit the field instead.
+- **A deleted campaign rejects the change.** It reads back as `TERMINATED`; say so rather than sending.
+- **In a group that owns the budget** — every `budget_distribution_method` but `CUSTOM`, `FULLY_SHARED` included — `daily_cap` is rejected and the write belongs on the group: §1 → *Campaign groups and the budget they own*. Do **not** carry this across to bid strategy, where `FULLY_SHARED` is exempt.
+
+**The stored bid strategy is checked on every update.** A campaign inside an **automatically-split** group (`AUTOMATIC` or `CPA_BASED_ALLOCATION`) that is on anything but `MAX_CONVERSIONS` has every `update_campaign` refused on the bid strategy — a pause, a rename or a targeting edit included, because the stored strategy is re-applied and checked whether or not the request mentions it. It is a rare state: switching a group to an automatic split normally rewrites its members (§3c). Do not retry, and do not tell the user the campaign cannot be paused — say the change is blocked by the campaign's bidding strategy in that group. Moving it to `MAX_CONVERSIONS` in the same call clears the block, but that is a bidding change the user has to approve on its own terms. An account setting or a per-group allow-list can lift the rule, and neither is visible here.
 
 Fields that CANNOT be changed after create:
 
@@ -181,7 +195,7 @@ Field reference for the two account-scoped writes. The workflow, tiers, and acco
 | `display_name` | string | Unique per account across **all** statuses; must not contain `^`. |
 | `type` | `BASIC` / `EVENT_BASED` | **Immutable after create.** `BASIC` pairs with `event_name="page_view"`. (The read also returns `ENGAGEMENT` rules; the write surface cannot create or edit those.) |
 | `category` | one of `VIEW_CONTENT`, `SEARCH`, `ADD_TO_CART`, `ADD_TO_WISHLIST`, `START_CHECKOUT`, `ADD_PAYMENT_INFO`, `MAKE_PURCHASE`, `LEAD`, `COMPLETE_REGISTRATION`, `APP_INSTALL`, `SIGNUP`, `CONTACT`, `SUBSCRIBE`, `ENGAGEMENT`, `OTHER` | **Immutable after create.** |
-| `event_name` | string | **Immutable after create.** Only one ACTIVE rule may hold an event — pre-read and check before create. |
+| `event_name` | string | **Immutable after create.** Held by one rule per account **across all statuses**, so retiring the incumbent does not free it (platform source, checked 2026-11-07; this field's own description says otherwise and is wrong today); `BASIC` pairs only with `page_view`. `skills/manage-campaigns/SKILL.md` → *Conversion rules — account-level writes* owns the rule in full: what scopes the check and the ownership test. |
 | `condition` | nested tree (`URL_*` / `EVENT_PARAM_*` operators) | **Partial-merge on update** — omitted = kept. Never echo the read payload back. |
 | `look_back_window` | integer, **days** (1–30) | Click-through window. |
 | `view_through_look_back_window` | integer, **minutes** (1–10080) | "7-day view-through" = `10080`, not `7`. |
@@ -189,7 +203,7 @@ Field reference for the two account-scoped writes. The workflow, tiers, and acco
 | `include_in_total_value` | boolean | **Defaults to `include_in_total_conversions`** when omitted on create. |
 | `aggregation_type` | `AGGREGATED` / `LAST_VALUE` | Defaults to `AGGREGATED` (sums values). |
 | `effects` | array of `{type, data}` | Values are numeric **strings** (`[{type:"REVENUE", data:"49.99"}]`); pass `[]` for none. |
-| `status` | `ACTIVE` / `DISABLED` / `ARCHIVED` | No delete tool — retiring = status change (destructive tier). |
+| `status` (update only) | `ACTIVE` / `DISABLED` / `ARCHIVED` | **Not a create parameter.** The create schema has no `status` and is closed, so sending it fails the whole call — the rule is always created ACTIVE. No delete tool, so retiring = a status change on update (destructive tier). |
 | `rule_id` (update only) | numeric id **as a string** | The same id is an **integer** inside `conversion_rules.rules: [{id}]` on campaign writes. |
 
 Read-only fields the update tool rejects as unknown parameters: `id`, `advertiser_id`, `pixel_id`, `exclude_from_campaigns`, `external_id`, `partner`, `tracked_elements`.
@@ -218,10 +232,10 @@ Both are **closed schemas** (`additionalProperties: false`), unlike the campaign
 | `budget_distribution_method` | `CUSTOM` or `AUTOMATIC` on write; a read can return more — `knowledge/campaign-structure.md` → *Campaign Groups* lists them | `CUSTOM` (the default) leaves each campaign its own budget; every other value is **managed budget**, where Taboola allocates the group's money and the member campaigns' budget fields are read-only. A managed group needs a **limited** budget, so an unlimited one is rejected — `NONE` with no daily cap and no limit at all. `NONE` plus a `daily_cap` is fine. |
 | `spending_limit_model` | `NONE` / `MONTHLY` / `ENTIRE` | Required on create. `MONTHLY` / `ENTIRE` take `spending_limit`. **`NONE` on its own is valid** — that is the unlimited group budget, and it is accepted on a `CUSTOM` split (a managed split rejects it, see the row above). The daily-cap requirement is **conditional**: once you send any one of `spending_limit`, `daily_cap` or `daily_ad_delivery_model` alongside `NONE`, the budget is no longer unlimited and a `daily_cap` becomes mandatory. So send `NONE` alone, or `NONE` with a cap — never `NONE` with pacing and no cap. (Platform source, checked 2026-11-04; the tool text requires the cap unconditionally.) |
 | `spending_limit` | number | For the chosen period, in account currency. |
-| `daily_cap` | number | Works only with `STRICT` pacing. Send a cap with `BALANCED` and the tool keeps the cap, switches to `STRICT`, and says so in the response. **Send `0` only on its own.** The tool reads `0` as "no cap" and stores it as none; paired with `STRICT` pacing the two contradict each other, and Realize rejects a non-positive cap when pacing is also sent. Omit the field rather than sending 0 with pacing. |
+| `daily_cap` | number | Works only with `STRICT` pacing. Send a cap with `BALANCED` and the tool keeps the cap, switches to `STRICT`, and says so in the response. **Send `0` only on its own.** The tool reads `0` as "no cap" and stores it as none; paired with `STRICT` pacing the two contradict each other, and Realize rejects a non-positive cap when pacing is also sent. Omit the field rather than sending 0 with pacing. (Group tool only. On a **campaign**, zero also moves it off `STRICT` pacing — §3 → *Changing a daily budget*.) |
 | `daily_ad_delivery_model` | `BALANCED` / `STRICT` | `BALANCED` is the default and allows no cap — switching to it **clears** the group's cap. Switching an already-capped group to `STRICT` re-sends that cap. A new group defaults to `BALANCED`, so a create carrying `daily_cap` flips to `STRICT`. |
 | `conversion_configuration` | object *(read-only — not in either tool's schema, and both are closed, so sending it is rejected)* | The group's attribution window — how long after a click or a view a conversion still counts. **Only a by-id read returns it**; the listing leaves it null. `update_campaign_group` re-sends the stored value for you when you omit it, so a partial update does not clear it — but never echo a read payload back. |
-| `start_date` / `end_date` | `yyyy-MM-dd` | Start defaults to today on create; omit `end_date` for no end. Campaigns in the group must start on or after, and end on or before. |
+| `start_date` / `end_date` | `yyyy-MM-dd` | Start defaults to today on create; omit `end_date` for no end. Campaigns in the group must start on or after, and end on or before — on an update of the campaign as much as on its create. **`start_date` is read-only on an update on most accounts**; see *What the preview must say, beyond the field diff*, below this table. |
 | `is_active` | boolean | `false` pauses **the whole group**, `true` resumes it. |
 
 #### Objective → KPI
@@ -234,7 +248,7 @@ Both are **closed schemas** (`additionalProperties: false`), unlike the campaign
   - it takes budget control away from each campaign — their own budget fields stop applying and the API rejects them from then on; and
   - **it rewrites every member campaign's bid strategy to Maximize Conversions.** Realize does this silently as part of the switch, on every campaign in the group — paused, pending and rejected members included; only deleted ones are skipped. It is skipped in exactly three cases. One you can check: the group was **already** on the automatic split, which the by-id read tells you. Two you cannot: the group id is on a global allow-list (empty by default), or the account has **both** bid-strategy opt-out settings on (both off by default). Only the automatic split rewrites bid strategies. A group already on `FULLY_SHARED` rewrites member **budgets** the same way whenever its budget changes, so a shared group is not the safer one — but you cannot switch a group *to* `FULLY_SHARED` from here: the write enum is `CUSTOM` and `AUTOMATIC` only. **The preview must say the rewrite will happen** — state it plainly, before the confirm. Afterwards is where the caution belongs: do not report that it did or did not happen without re-reading the members. A user approving what looks like a budget change must not discover afterwards that every campaign's bidding changed with it.
 - **Going back to `CUSTOM` does not undo either.** The group's former budget is split **equally** across its campaigns rather than restored to what each had, and bid strategies are not restored at all. Treat the switch as one-way and say so.
-- **Changing the group's `start_date` can move every member campaign that started earlier** to the new date. This is behind a platform-wide setting that is off by default, so do not promise it either way — name it as a possible side effect and check the campaigns afterwards.
+- **A group's `start_date` is read-only on an update on most accounts.** It sits behind a per-account setting that is off by default, and even where that is on the change is refused once the group has started — both come back on `start_date`. So treat moving a group's start as something to try and report, never as a fix to offer (platform source, checked 2026-12-13). The group's `end_date` carries no such lock. **Where a start change does go through, it can move every member campaign that started earlier** to the new date; that fan-out is behind a second, platform-wide setting that is off by default, so do not promise it either way — name it as a possible side effect and check the campaigns afterwards.
 - **Changing `conversion_rules` changes what every campaign in the group optimizes toward** — every member that has no rules of its own, which is usually most of them. The preview must say that, in the same breath as the new goal. It is the group write most likely to be read as a small edit.
 - `is_active: false` pauses every campaign in the group.
 - A group on the **Realize+ beta** (`REALIZE_PLUS`) cannot change `marketing_objective`, `kpi`, `kpi_data` or `budget_distribution_method` — see `knowledge/campaign-structure.md` → *Realize+ beta context*.
@@ -260,6 +274,41 @@ Proceed?
 
 Not: `is_active: true → false on campaign_group_id 778`.
 
+## 3d. Audience write tools — `create_audience` / `update_audience`
+
+The workflow lives in `SKILL.md` → *Creating or updating an audience*, and the preview tiers in *Confirmation pattern (tiered)*; the surface itself — subtypes, reads and their traps — is `knowledge/audiences.md`, which wins on any disagreement. This section carries the shapes and the traps of the writes.
+
+Both are **closed schemas**, and here that matters more than usual: the backend's own deserializer throws on an unknown field, so a name a loose schema dropped would turn a loud upstream 400 into a success that created the *wrong* audience. **The guarantee is top level only.** Keys nested inside `combined_audience_components` are not checked there, so a misspelled nested key is not caught by the schema and is upstream's to reject (verified 2026-12-01).
+
+`audience_type` (`PIXEL` / `COMBINED` / `CUSTOMER_LIST`) selects the endpoint and decides what else is required.
+
+| `audience_type` | Also required on create |
+|---|---|
+| `PIXEL` | `display_name`, `type`, `category`, `event_name`, `status`, `condition`, `effects`, `include_in_total_conversions`, `include_in_total_value` — required, and for an audience **send `false` for both**, which is what the Realize console sends. They are a conversion-rule concern: setting either true on an audience feeds Total Conversions and so the bidding of every campaign on the account. Send `category: NONE`, `status: ACTIVE` and `effects: []` for the same reason, and `condition: {}` for a BASIC audience with no URL rule. **Optional:** `look_back_window` — how many **whole days** a user stays in the audience after matching. The tool accepts 1–30 and defaults to 30 when omitted. It is days here, unlike a conversion rule's view-through window, which is minutes. |
+| `COMBINED` | `audience_name`, `combined_audience_components` (max 4 blocks, at most one `NOT`) |
+| `CUSTOMER_LIST` | `audience_name`, `crm_targeting_type`, `crm_file_type`, `file_url` |
+
+**`file_url` is the one field that is dropped rather than refused.** Every other top-level field belonging to another `audience_type` is rejected outright, which is how a wrong payload announces itself. `file_url` is not: on a `PIXEL` or `COMBINED` create, or on any update, it passes the tool schema and the backend alike and is silently ignored. A create that looks accepted can therefore have carried no file at all — send it only on a `CUSTOMER_LIST` create (verified 2026-12-01).
+
+`update_audience` always needs `account_id`, `audience_type` and `audience_id`, and partial-merges. **`CUSTOMER_LIST` updates take a different, five-field body** — `audience_name`, `audience_description`, `exclude_from_campaigns`, `is_archived`, `country` — not the create fields.
+
+**The CRM upload is the one to slow down on.** `crm_targeting_type` accepts **`TARGETING_SUPPRESSION` and nothing else** — a pixel field's description on the same tool tells the caller to upload with `crm_targeting_type: LOOKALIKE`, which the enum rejects (verified 2026-12-01); `crm_file_type` is `EMAIL` or `MOBILE_ADVERTISING_ID` — **the tool's own description also advertises `ZIP_CODE`, and the enum rejects it** (verified 2026-12-01), so do not offer it however the tool text reads. `file_url` must point at the file itself, not a viewer page — a Drive `/view` link, a Docs or Sheets `/edit` link, or any `?usp=sharing` URL is refused. The server fetches the URL and forwards the bytes; the rows never enter the conversation.
+
+  **The file contract, and the one part of it that fails silently** (verified in the source 2026-12-02, header-row behaviour corrected 2026-12-08). The file is **UTF-8** — another encoding is refused before anything uploads — and **one identifier per line**, no header row and no second column. Plain email addresses are hashed to SHA256 on the way; a file already in SHA256 passes through; **MD5 and SHA1 are refused**, named by line number, as is any line that is neither an email address nor a 64-character digest. **The gap to warn about: on an `EMAIL` file, any line containing an `@` is accepted and hashed whole.** So `ada@example.com,Ada` is not caught — it uploads, and simply never matches anyone. An ordinary header (`email`, `email_address`) carries no `@`, so it is refused by line number like any other non-identifier and nothing uploads; the silent case is the second column, not the header. On a `MOBILE_ADVERTISING_ID` file no line is checked — it is only decoded and counted — so a header row or a second column there goes through and is counted as an identifier. Naming the format before the upload is the only thing that catches it. **The 1,000-record minimum is a warning, not a gate**: a smaller file still uploads and the result says it came in under what the Realize console requires, so say it up front rather than relaying it afterwards. An empty file is refused, and so is one over 3,000,000 records. **Say in the preview that customer records are being sent to Taboola, and from which URL, before asking for the confirmation.**
+
+**Traps that make a write look like it worked:**
+
+- **The returned id is often not readable.** A new audience can stay unreadable by its own id long after creation while appearing in the plain listing immediately — so a 404 does **not** mean the create failed, and re-creating is the wrong recovery. For `CUSTOMER_LIST` the returned id is the underlying rule's, a different id from the one the listing shows; find it in the listing by name.
+- **`exclude_from_campaigns: true` is an account-wide switch, not an audience setting.** On a `PIXEL` or `CUSTOMER_LIST` audience it suppresses that audience across **the account's campaigns, existing and new** — one boolean, the whole account, except a campaign that already targets the audience. It belongs in the preview in those words, never as a field name. **Setting it back to `false` undoes it only for campaigns that do not exist yet.** Turning it on writes the exclusion onto the account's existing campaigns; turning it off stops *new* campaigns inheriting it and leaves every campaign it was written to excluded. Nothing in the platform clears those rows, but they are not stuck: each comes off with its own `update_campaign`. The rule, the payload shape and its traps are in `knowledge/audiences.md` → *Suppressing an audience account-wide is one write on and many writes off* (confirmed in the source 2026-10-25, re-checked 2026-12-08). Say both halves **before** the confirmation, not after.
+- **`exclude_from_campaigns` on a `COMBINED` audience reports success and does nothing** — the tool now refuses it. Exclude the member audiences instead.
+- **Immutable after create on `PIXEL`:** `type`, `category`, `event_name`. Changing one returns a read-only error.
+- **`combined_audience_components` is full-replace on update**, not a merge.
+- **The read payload is not a valid update body** — `id`, `advertiser_id`, `audience_size`, `provider`, `data_type`, `size`, `last_modified_by`, `last_modified_at` are all rejected as unknown.
+- **Archiving is the only retirement** — `status: "ARCHIVED"` for a pixel audience, `is_archived: true` for the rest, and no delete endpoint exists for any audience type anywhere. It reverses for pixel and combined audiences but **not** for a `CUSTOMER_LIST`, where the un-archive and every other edit are refused. The full rule, the shape of that refusal and the provenance are in `knowledge/audiences.md` → *Archiving is the only retirement*.
+- **Membership is never editable.** Nothing here changes who is in an audience; to change a customer list's members, create a new one from a new file. A new list also matches slowly, so it will be small or empty right after creation.
+
+Read the audience first per `knowledge/audiences.md` → *Reading an audience*, which also carries the subtype traps the preview depends on.
+
 ## 4. Per-strategy bid-lever gate matrix
 
 The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Possible at Each Level"). Quick reference for write payloads:
@@ -269,7 +318,7 @@ The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Pos
 | **Campaign-level Target CPA** (`cpa_goal`) | n/a | ✅ | n/a | n/a |
 | **Campaign-level CPC bid** (`cpc`) | ✅ (both `SMART` and `FIXED`) | ❌ algo decides | ❌ algo decides | ❌ algo decides |
 | **Campaign-level CPC cap** (`cpc_cap`) | ❌ API 400 | ❌ API 400 | ✅ (last-resort) | ❌ API 400 |
-| **Campaign-level daily budget** (`daily_cap`) | ✅ | ✅ | ✅ | ✅ |
+| **Campaign-level daily budget** (`daily_cap`; `spending_limit_model="NONE"` travels with it on create, or on a deliberate move to a daily-only budget — never on a change of amount; see the `update_campaign` patterns table in §3 and *Changing a daily budget* under it) | ✅ | ✅ | ✅ | ✅ |
 | **Campaign-level monthly / lifetime cap** (`spending_limit` with `spending_limit_model="MONTHLY"` or `"ENTIRE"`) | ✅ | ✅ | ✅ | ✅ |
 | **Publisher-level bid boost / de-boost** (`publisher_bid_modifier`) | ✅ | ❌ | ❌ | ❌ |
 | **Publisher-level block / unblock / whitelist** (`publisher_targeting`) | ✅ | ✅ | ✅ | ✅ |
@@ -296,13 +345,13 @@ The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Pos
 | Tool | Returns | Used for |
 |---|---|---|
 | `search_accounts(query, page, page_size)` | Account list with opaque `account_id` strings | Resolve account first. `page_size` hard cap = 10. |
-| `search_geos(dimension, query)` | Geo entities | Country / region / DMA / city / postal codes. Pick one dimension per call. |
-| `search_audiences(account_id, query)` | Account-resident custom audiences | Pixel-built segments, CRM uploads, saved combined audiences. |
-| `search_lookalike_audiences(account_id, query)` | Account-resident lookalike seeds | Pixel-based predictive, CRM lookalike, etc. |
-| `search_contextual_segments(query)` | Network-wide marketplace catalogue | Demographics, interests, 3P data partner segments. NEVER expected empty for a US-targeted campaign. |
-| `search_publishers(query)` | Publisher list | Allow / block list resolution. |
-| `get_conversion_rules(account_id, [rule_id], [page], [page_size], [status], [search_text])` | Account conversion rules — a page of them, or one by id | Required for performance objectives. Replaces the deprecated `search_conversion_rules` (removed after 2026-11-01). Also the mandatory pre-read before any conversion-rule write. Paginated (default 25, **max 50**, ordered by rule id; response states the true `total`). **The pre-read is two narrowed calls, not one unfiltered page-through.** Name collision: `search_text=<display_name>` with no `status` (status-agnostic, matches `display_name`), then compare names **exactly** — it is a *contains* match — and page if `total` exceeds a page. Event collision: `status="ACTIVE"` paged to `total`; the rule is one ACTIVE rule per event, so that filter is sound and roughly halves the reads. Only `ARCHIVED` is lossy. A full unfiltered listing is needed just for ownership reporting. |
-| `search_techno(dimension, query)` | Techno entities | OS / browser / connection types. |
+| `search_geos(dimension, country_code?)` | Geo entities | Country / region / DMA / city / postal codes. Pick one dimension per call. |
+| `search_audiences(account_id, audience_id?, audience_type?, combinable?, search_text?, country_codes?, country_targeting_type?)` | Every audience on the account, across all subtypes | Pixel-built segments, CRM uploads, saved combined audiences. **There is no `query` parameter.** See `knowledge/audiences.md` for the three modes and the traps. |
+| `search_lookalike_audiences(account_id, country_code?)` | Predictive audiences already built on the account | Pixel-, CRM- and PBP-seeded. `country_code` is a single ISO-2 code. **There is no `query` parameter**, and seeds are built in the Realize UI — no MCP tool creates one. |
+| `search_contextual_segments(account_id, country_codes?, country_targeting_type?)` | Network-wide marketplace catalogue | Demographics, interests, 3P data partner segments. NEVER expected empty for a US-targeted campaign. |
+| `search_publishers(account_id, query, publisher_ids?, page?, page_size?)` — `query` is **required**; pass `"*"` to list all | Publisher list | Allow / block list resolution. |
+| `get_conversion_rules(account_id, [rule_id], [page], [page_size], [status], [search_text])` | Account conversion rules — a page of them, or one by id | Required for performance objectives. Replaces the deprecated `search_conversion_rules`, which is still live upstream. Also the mandatory pre-read before any conversion-rule write. Paginated (default 25, **max 50**, ordered by rule id; response states the true `total`). **A create's pre-read is one unfiltered page-through to `total`, never a `status`-filtered call.** Both uniqueness rules it checks — `display_name` and `event_name` — run across every status, and there is no `event_name` filter (`search_text` matches `display_name` only), so the event half cannot be narrowed at all. `status="ACTIVE"` is unsound here, not just lossy: it clears a name the create then rejects. **Then match on `advertiser_id`, not on the name alone** — this listing spans the parent network and the account's own children while both uniqueness checks are scoped to the single account, so a row another account owns is not a collision and refusing on it blocks a legal create. `search_text=<display_name>` with no `status` remains the cheap route when the name is all you need to settle — compare names **exactly** (it is a *contains* match) and page if `total` exceeds a page. An unfiltered listing is also what ownership reporting needs. |
+| `search_techno(dimension, os_family?)` — no `query`; `os_family` is needed for `operating_system_versions` | Techno entities | OS / browser / connection types. |
 | `list_cta_types()` | CTA enum values | Native item `cta.cta_type`. |
 | `list_time_zones()` | Time zone enum values | Dayparting `activity_schedule.time_zone`. |
 
@@ -325,7 +374,7 @@ create_campaign(
   name="<name>",
   marketing_objective="ONLINE_PURCHASES",
   branding_text="<brand>",
-  spending_limit_model="NONE",            # enum: NONE | MONTHLY | ENTIRE — daily cap uses NONE + daily_cap below
+  spending_limit_model="NONE",            # enum: NONE | MONTHLY | ENTIRE — NONE = daily-only budget, with daily_cap below
   daily_cap=<daily_cap_currency>,         # 10–15× CPA goal at setup, ≥ 10× once stable
   daily_ad_delivery_model="STRICT",       # send alongside daily_cap
   bid_strategy="MAX_CONVERSIONS",
@@ -336,19 +385,51 @@ create_campaign(
 )
 ```
 
-### Target CPA campaign (switching an existing campaign; a new one starts on Maximize Conversions)
+### Target CPA — switching a live campaign
+
+A campaign reaches Target CPA by being switched onto it from Maximize Conversions once it has stabilised — a **last-resort lever**, not a routine step (`knowledge/bidding.md`). **Send the strategy and its goal, nothing else.**
 
 ```
 update_campaign(
   account_id=<id>, campaign_id=<id>,
   bid_strategy="TARGET_CPA",
-  cpa_goal=<currency>,                    # ~20% above the stable actual CPA measured during Maximize Conversions, then step down (see knowledge/bidding.md)
-  # spending_limit_model is NOT sent on an update unless the user asked to change the
-  # budget period — "NONE" would do exactly that. See "Change daily budget" above.
-  daily_cap=<10–15× cpa_goal>,            # 10–15×/day at setup, ≥ 10× once stable — same floor as MAX_CONVERSIONS
-  daily_ad_delivery_model="STRICT",       # send alongside daily_cap
+  cpa_goal=<currency>,                    # ~20% above the campaign's average post-click CPA over the last 7 days, then step down (see knowledge/bidding.md)
 )
 ```
+
+**Read the campaign before sending it — and the group, which `skills/manage-campaigns/SKILL.md` → *Updating a campaign* → *Scalars only*, step 3 requires for any bid-strategy change.** Four conditions refuse the switch, and the third is a field on the group that no campaign read returns. The first two are campaign fields the platform resolves from the request first and the stored campaign second — so a value you do not send is still the value that gets checked. The last is account-gated and cannot be read ahead (platform source, checked 2026-12-01):
+
+| Condition | What happens | What the switch needs |
+|---|---|---|
+| `traffic_allocation_mode` is `EVEN` | 400, `trafficAllocation mode cannot be set to EVEN using bid_strategy of TARGET_CPA` | Send `traffic_allocation_mode="OPTIMIZED"` in the same call — and say in the preview that even item rotation is being turned off, because that is a second change. |
+| `marketing_objective` is `DRIVE_WEBSITE_TRAFFIC` or `BRAND_AWARENESS` | 400 on `marketingObjective` | Send a compatible `marketing_objective` in the same call — ask the user which one; do not pick it yourself. The reverse direction is in §1. |
+| The campaign is in an **automatically-split** group — `budget_distribution_method` of `AUTOMATIC` or `CPA_BASED_ALLOCATION`, read from the **group**, not the campaign | Refused on the **strategy itself**, not just the budget fields — that group kind takes only `MAX_CONVERSIONS`, unless an account setting or allow-list you cannot see lifts it | Say Target CPA is normally not available while the campaign sits in that group, and do not compose the call unprompted. **Leaving `bid_strategy` out does not avoid it** — see *The stored bid strategy is checked on every update* in §3. `FULLY_SHARED` and `CUSTOM` carry no such rule. Rule and exemptions: `knowledge/campaign-structure.md` → *Budget Distributor Behaviour*. |
+| No pixel and no S2S installed, or no active conversion rule | Refused on `bid_strategy` | A working conversion setup first. Account-gated, so it does not fire everywhere — treat it as a refusal the agent should be able to explain, not predict. |
+
+**A stored `cpc_cap` is dropped by the switch, silently.** `cpc_cap` only exists on Maximize Conversions, so moving off it clears the stored value and the call still succeeds. Say so in the preview — it does not come back if the user later returns to Maximize Conversions.
+
+**Do not carry the budget block over from the create payload above.** Scalars partial-merge, so omitting the budget fields keeps the campaign's own budget, and `bid_strategy=TARGET_CPA` requires only `cpa_goal`. Two reasons it matters:
+
+- **`spending_limit_model="NONE"` means *no overall cap*.** Sent with a `daily_cap`, as the create sketch does, it goes through — and on a campaign currently on `MONTHLY` or `ENTIRE` it overwrites the monthly or lifetime limit with an effectively unlimited one, which then reads back as `null`. The user approved a bid-strategy switch and got an uncapped budget. (Sent *without* a `daily_cap` it is a 400 instead: the validator reads the request body, so a daily cap already on the campaign does not satisfy it.)
+- **`daily_cap` at 10–15× is the *setup* range.** A campaign stable enough to move to Target CPA is past setup, where the floor is 10×, so sending it here is a raise of up to ~50% — well over the 20%-at-a-time limit in `knowledge/budget.md`, and bundled into a change the user asked for on bidding.
+
+A budget change alongside the switch is a **separate write with its own preview**, stating the before → after amount and which budget period the campaign ends up on. The new `cpa_goal` is ~20% above actual CPA, so a campaign whose daily budget is exactly 10× its actual CPA is now under 10× the new goal: say that, and let the user decide — do not fold the raise into the switch.
+
+### Target CPA campaign (creating one)
+
+```
+create_campaign(
+  ...,
+  bid_strategy="TARGET_CPA",
+  cpa_goal=<currency>,                    # required on create whenever bid_strategy is TARGET_CPA
+  spending_limit_model="NONE",            # omit this and the next two lines in a managed-budget group — see §1
+  daily_cap=<10–15× cpa_goal>,            # setup range; 10× is the floor once stable
+  daily_ad_delivery_model="STRICT",       # required when daily_cap is set
+  is_active=False,
+)
+```
+
+`knowledge/bidding.md` says not to launch on Target CPA — lead with Maximize Conversions and switch once the campaign has stabilised. That timing is guidance: the platform does not check volume, and nothing refuses a create for being early. The create **can** still be refused, by the `EVEN`, objective and automatically-split-group rules in the table above, and on some accounts by the conversion-setup rule — all of which apply here too. If the user asks for Target CPA at launch anyway, say the campaign has no history yet to measure against the numbers in *Critical Target CPA Rules*, then build the payload rather than refusing. The daily-budget floor in `SKILL.md` still applies to the budget itself.
 
 ### Maximize Value campaign
 
@@ -434,11 +515,14 @@ update_campaign(
 | `400 Invalid html tag structure` from `create_display_item` | Markup is wrapped or malformed | Strip everything before the first ad-tag element (no `<!DOCTYPE>`, no `<html>` / `<body>` / `<div>`, no leading whitespace), then retry. |
 | `create_campaign` rejected — "conversion rule required" | Performance objective without an attached rule | Attach an existing rule (`get_conversion_rules`), create one (`create_conversion_rule`, through the write gate), or stage with a placeholder per `knowledge/bidding.md` "When the conversion rule isn't ready yet" recipe. |
 | `create_campaign_group` / `update_campaign_group` rejected — "the Group Name … already exists" | Group names are unique per account, and a **deleted** group keeps its name reserved | Re-query with `search_text`, then with `statuses=["TERMINATED"]`; name the group holding it, say whether it is deleted, and ask for another name |
-| `create_conversion_rule` rejected — duplicate event | An ACTIVE rule already holds that `event_name` | Update the incumbent instead. Do **not** disable it to force the create through — that stops reporting for every campaign using it. Surface the choice to the user. |
+| `create_conversion_rule` rejected — duplicate event | Some rule on the account already holds that `event_name` — **any status and any type**, not just an ACTIVE `EVENT_BASED` one | Update the incumbent, or pick a different `event_name`. Do **not** disable or archive the incumbent to force the create through: it does not free the name (the check reads every status), and it stops reporting for every campaign using it. Surface the choice to the user. |
+| `update_conversion_rule` returns not found | Usually the rule is owned by another account — the `account_id` sent is not the rule's `advertiser_id`. A child can *read* a parent's rule by id, so the read succeeding is what makes this easy to hit. Otherwise the `rule_id` is wrong, or the rule sits on an account this one cannot see | Read the rule by id first. **If the read returns it, the rule is not missing — do not report it as deleted**: update works only through the owning account, so re-target to its `advertiser_id` with a fresh `▶ WRITE TARGET` header and its own confirmation, or stop and say whose rule it is. If the read finds nothing either, the id is wrong **or** the rule belongs to an account this one cannot see — a single-rule read reaches only this account, its parent and its children. Say that; do not call it deleted (platform source, 2026-12-02) |
 | `update_conversion_rule` rejected — unknown parameter | A `get_conversion_rules` payload was echoed back | Build a minimal payload of only the changed fields. `id`, `advertiser_id`, `pixel_id`, `exclude_from_campaigns`, `external_id`, `partner`, `tracked_elements` have no parameter on the update tool. |
-| `update_conversion_rule` returns READONLY, naming `eventName` | An immutable field changed — `type`, `category`, or `event_name` | The error may name `eventName` even when `type` was what you changed, so don't chase the named field. Resending an immutable field *unchanged* is fine; changing it requires a new rule. |
+| `update_conversion_rule` returns READONLY, naming `eventName` | An immutable field changed — `type`, `category`, or `event_name` | The error may name `eventName` even when `type` was what you changed, so don't chase the named field. Resending an immutable field *unchanged* is fine; changing it requires a **new rule under a different `event_name`** — the old rule keeps its event name in every status, so retiring it does not free the name for the replacement. |
 | `get_conversion_rules` fails with a tool-result overflow error and a file path | A single page was still too large for the tool-result cap on a rule-heavy / NETWORK account (observed 278 rules / ~270 KB unfiltered) | **Lower `page_size` (max 50) and retry** — that is the first fix now that the read is paginated. If it still overflows, read the dumped file in slices (or search it with the `Grep` tool) and run the collision + ownership checks against it. Do not retry unmodified at the same `page_size`, do not skip the pre-read, do not treat the overflow as "no rules". |
 | Item creation succeeds but item shows wrong campaign type in UI | Created a Native item on a campaign destined for Display (or vice versa) | Item locks campaign type irreversibly. Pause the wrong-type campaign and create a fresh one with the intended type. See `knowledge/creative.md` "If a Native campaign was created by mistake when Display was wanted". |
+| `create_campaign`, or an `update_campaign` that brings a campaign back into service (most often `is_active: true`), rejected about a limit — either the number of campaigns active at once, or the number created today, which the message may word as the network's | Both are limits on the account — or, for the created-today one, on its network — and not state on the campaign. The two are one check — a write faces both or neither. Which writes face it: `SKILL.md` → *Scalars only (e.g., budget bump, bid change, name change)*, step 2e. The platform's message names the limit and its number, but the API's rendering of it was not traced — match on meaning, not on an exact string | Do not resend it as it stands. What to say for each limit is in that same step 2e: the active-at-once one is cleared by the user pausing a counted campaign, the created-today one only by time. Unlike the cannot-be-paused row, both can be sent again once the limit is clear. Report neither as a campaign that cannot be resumed, nor as a fault in the payload. (Platform source, checked 2026-12-08.) |
+| `update_campaign` rejected on `is_active`, saying the campaign cannot be paused or resumed in its current state | The campaign's stored status is rejected or terminated. The platform gates on that, not on the `status` the read returns — which is a display value that can show pending approval, an ad-server setup state, frozen or a terminated group over the top of it — but not depleted, which is the stored status showing through rather than a mask | **Do not retry.** This is the exception to the MCP's general guidance to fix the input and resend after a validation error: nothing in the payload is wrong and a resend fails identically. Name the campaign, say the likely cause is a rejection or termination the displayed status masked, and move on. `get_campaign` → `policy_review.reject_reason_description` gives the readable reason when there is one; it may be stale, so offer it as the reason on record rather than as proof of the cause, and never show `reject_reason`. (Platform source, checked 2026-12-08.) |
 | `cpc` field accepted but ignored on Maximize Conversions / Target CPA / Maximize Value | The algorithm sets the bid on fully-automated strategies — `cpc` is silently dropped | Don't set `cpc` on these strategies. If a ceiling is needed, use `cpc_cap` (last-resort). |
 | `update_campaign` rejected on `marketing_objective` | One of three things, none of them "locked at create" | A campaign's objective **is** editable. Check, in order: the credentials lack the edit permission (403); the new objective is `DRIVE_WEBSITE_TRAFFIC` or `BRAND_AWARENESS` while `bid_strategy` is `TARGET_CPA`, which is refused — send both in one call; or the tool's own description warns that some transitions are refused mid-flight — no platform check backs that one, so treat it as the tool's claim rather than a known rule. Never answer with a re-create. |
 | Server-side crawl returns wrong creative for a Native item | Supplied `url` differs from the canonical page, or the page is JS-rendered without server-side meta | Supply `title` + `description` + `thumbnail_url` explicitly rather than relying on crawl. |
@@ -450,6 +534,7 @@ update_campaign(
 | `knowledge/bidding.md` | Bid strategy mechanics, Bid Levers matrix (canonical), Learning-Period Guard, KPI → objective mapping. |
 | `knowledge/budget.md` | 10–15× CPA rule, pacing, scaling, depletion-miss investigation. |
 | `knowledge/campaign-structure.md` | Native vs Display lock-in (two-path), platform/device splits, Campaign Groups, Realize+ context. |
+| `knowledge/audiences.md` | The audience surface — subtypes, the three read modes, what each read returns, and the traps the write previews depend on. Canonical on any disagreement. |
 | `knowledge/creative.md` | Sponsored Content + Display creative strategy, Gen AI AdMaker, landing pages, creative review, testing, fatigue. (Display item payload shape — `ad_tag` 3P vs `asset_url` + `dimensions` 1P — lives in `knowledge/targeting.md`. Wilson-score creative ranking lives in `skills/optimize-campaign/references/optimization-flow.md` §3.) |
 | `knowledge/targeting.md` | Marketplace vs account-resident audiences, Tier-1 markets, 6-dimension narrow-targeting diagnostic, small-market caveat. |
 | `knowledge/site-management.md` | Historical-top-N publisher block guard, block-attribution framework. |
