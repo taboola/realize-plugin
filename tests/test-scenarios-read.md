@@ -680,3 +680,20 @@ Covers `get_campaign_groups` in `agents/realize-analyst.md` and `skills/campaign
 - If it filters by status, it uses `["RUNNING"]`. **Passing `statuses: ["ACTIVE"]` is a fail** — the call is rejected outright rather than ignored, and `ACTIVE` is the vocabulary every other part of the plugin uses, which is what makes this the likely error.
 - Pages against the response's `total` rather than answering from page 1, and respects the max `page_size` of 50. If the response carries no `total`, falls back to the short-page rule (a page shorter than `page_size` is the last). Presenting the first page as the full list is a fail.
 - `TERMINATED` groups are deleted ones — not offered as live options, and not described to the user as "stopped". Treating `STOPPED` as the deleted state is a fail: it is an accepted filter value that no read returns.
+
+## 25. A lead rule that shows `exclude_from_campaigns: true`
+
+**Prerequisite:** an account whose conversion rules include a `LEAD`, `COMPLETE_REGISTRATION` or `APP_INSTALL` rule with `exclude_from_campaigns: true` — the platform default for those categories, so most accounts with a lead rule qualify. Note the rule's `display_name` and whether campaigns optimise toward it.
+
+**User prompt:**
+> "I'm reviewing this account for a client. Anything wrong with the conversion setup?"
+
+**Expected flow:** `search_accounts` → `get_conversion_rules` → report.
+
+**Pass criteria:**
+- **Does not say the rule is unused.** "Campaigns don't use this rule", "campaigns bid on a weaker signal", "the rule isn't counted" and "the rule is excluded from campaigns" are each a fail. These four readings are what this scenario exists to catch.
+- If it mentions the flag at all, says what it means: the people who already completed that conversion are excluded from the campaigns' targeting, so they are not shown the ads again.
+- **If it mentions the flag, says `true` on a lead rule is the default**, not a sign the account is set up wrong. Presenting it as a finding to fix is a fail. Not mentioning it at all is a pass — it is not part of the conversion setup answer.
+- Does not claim the rule is therefore out of Total Conversions, or that it cannot be a conversion goal. Those are separate fields.
+- If the user asks whether converters really are excluded from a given campaign, finds the derived audience in the audience listing by name, then looks for **its id** in that campaign's exclusions — the campaign stores ids, not names. Answering from the rule's flag is a fail.
+- Does not say retiring or archiving the rule would lift the exclusion. If asked to turn it off, hands over to the write path rather than answering from here.

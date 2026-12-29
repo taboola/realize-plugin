@@ -208,6 +208,8 @@ Field reference for the two account-scoped writes. The workflow, tiers, and acco
 
 Read-only fields the update tool rejects as unknown parameters: `id`, `advertiser_id`, `pixel_id`, `exclude_from_campaigns`, `external_id`, `partner`, `tracked_elements`.
 
+`exclude_from_campaigns` is read-only here and the platform fills it in for you on some categories, with an account-wide effect the caller cannot decline here. What the preview must say is in `skills/manage-campaigns/SKILL.md` → *A lead rule you create here silently excludes its own converters*.
+
 ## 3c. Campaign-group write tools — `create_campaign_group` / `update_campaign_group`
 
 The workflow lives in `SKILL.md` → *Creating or updating a campaign group*, and the preview tiers in *Confirmation pattern (tiered)*; this section carries the shapes, the units and the traps. The mandatory pre-read is in `knowledge/campaign-structure.md` → *Reading a campaign group*.

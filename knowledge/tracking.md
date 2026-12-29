@@ -164,6 +164,55 @@ Always verify that conversion events are in the correct state.
 >
 > Where it does linger, it lasts while reporting still holds conversions whose **click** falls inside the lookback window. That window is 45 days unless the platform is configured otherwise, and the clock runs from the click a conversion is attributed to — not from the conversion, and not from the retire — so a late-landing conversion buys less time than it looks. Which case applies, including the one where a group leaves its campaigns with no goal at all, is in `knowledge/campaign-structure.md` → *Reading a campaign group*. (Platform source, checked 2026-12-05.)
 
+### "Exclude users after they convert" — a targeting setting, not a goal setting
+
+`get_conversion_rules` returns `exclude_from_campaigns` on every rule, and it is the most misread
+field on this surface. Realize labels it **"Exclude users after they convert"**, and the checkbox
+under it reads *“Users who performed this conversion won’t be targeted again”*. That is the whole
+meaning: with it on, the people who already completed that conversion are excluded by default from
+the account's sponsored campaigns, so they stop being shown the ads.
+
+What it does **not** do:
+
+- **It does not stop campaigns optimising toward the rule.** The goal check asks only whether the
+  rule is active and not archived.
+- **It does not change Total Conversions, or what campaigns bid on.** `include_in_total_conversions`
+  is the bidding flag, and the two are independent of each other.
+- **It does not exclude the rule.** The users are excluded; the rule keeps working.
+
+Four readings never to give a user, every one of them wrong and the first of them given to a real advertiser:
+*"campaigns don't use this rule"*, *"campaigns bid on a weaker signal"*, *"this rule is not
+counted"*, and *"the rule is excluded from campaigns"* — the users are excluded, never the rule.
+
+**On a lead rule, `true` is the default rather than a decision.** Lead, complete-registration and
+app-install rules are created with it on unless the caller says otherwise, so finding it set there
+says nothing about how the account was set up — and saying it does will send an advertiser looking
+for a problem that is not there. Nor is anyone excluded forever: each
+person drops out of the exclusion after the rule's click lookback window, counted from their own
+conversion. Changing the rule's own window later does not move it — the audience
+keeps the length it was given — though the audience's window can be changed on the audience itself.
+
+**The flag works through an audience, which is why the same name appears on both.** A conversion
+rule normally gets a pixel audience of the people who fired it whatever this flag says. What the
+flag decides is whether that audience is **excluded from the
+account's campaigns**, and it is the audience, not the rule, that the campaigns carry. So the
+audience's own reversal trap applies here: `knowledge/audiences.md` → *The traps*. That is the half
+people get wrong — switching the exclusion off stops **new** campaigns picking it up, while every
+campaign that already has it keeps excluding until it is removed there. Retiring or archiving the
+conversion rule does **neither**: the derived audience is untouched by it.
+
+Because the audience exists either way, its presence proves nothing. Only its
+`exclude_from_campaigns`, and the campaigns themselves, say whether anyone is actually excluded.
+
+**Asked whether converters really are excluded from a campaign, read the campaign, not the rule.**
+The flag records the setting saved on the rule, and the two can disagree. The live exclusion sits in
+each campaign's own audience targeting, which stores **ids**, so it takes two reads: find the
+audience in the audience listing — it is normally named `<the rule's display name> - Conversion Rule`
+— then look for its id in the campaign's exclusions. Two cases break the name: a rule renamed after
+creation keeps the audience's old name, and a display name long enough to overflow the field drops
+the suffix entirely, leaving the audience named exactly like the rule. (Platform source, checked
+2026-12-29.)
+
 ---
 
 ## ROAS Setup

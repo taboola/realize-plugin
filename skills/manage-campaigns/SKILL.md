@@ -67,6 +67,25 @@ The same two options hold when the incumbent is already **DISABLED or ARCHIVED**
 - **`include_in_total_value`** — whether this rule's value counts toward **Total Conversion Value**. When omitted it **defaults to whatever `include_in_total_conversions` is**. So a revenue rule created with `include_in_total_conversions: true` silently opts into Total Conversion Value as well. That is usually what the user wants, but it is a decision made by omission, so state both in the preview and set the field explicitly whenever the user's intent for the two differs.
 - **`aggregation_type`** — `AGGREGATED` sums the values a rule collects; `LAST_VALUE` keeps only the most recent. The backend **defaults to `AGGREGATED`**. On a purchase rule that's right; on something like a quote-estimate or a cart-total that gets re-fired as the user edits it, summing inflates reported value. Ask which behavior they want whenever a rule carries a `REVENUE` effect and the event can fire more than once per conversion.
 
+**A lead rule you create here silently excludes its own converters.** `exclude_from_campaigns` is
+not a parameter on either write tool, and the platform turns it on for the **lead**,
+**complete-registration** and **app-install** categories unless the caller says otherwise,
+which these tools cannot. So creating a rule in one of those categories excludes everyone who
+fires it from the account's campaigns, the existing ones and any created later.
+
+Say it in the create preview for those three categories, in the platform's own words — *users who
+performed this conversion won’t be targeted again* — rather than letting the user find it after the
+fact. Say the undo too, because it is not symmetric: the exclusion runs through a pixel audience the
+platform derives from the rule, so **retiring the rule does not lift it**, and clearing it means
+switching that audience's own exclusion off to stop new campaigns picking it up *and* removing it
+from each campaign that already has it. Both halves are in `knowledge/tracking.md` → *"Exclude users
+after they convert"*.
+
+Offer the way round it in the same breath: the rule can be created in Realize instead, on the
+conversion form, with **Exclude users after they convert** unticked — which is the only way to end up
+without the exclusion rather than undoing one. Do not promise that unticking it later lifts an
+exclusion already written; that is a different question and not one this plugin can answer.
+
 **Verify the rule's owner before writing — the account you queried is often not the owner.** Every rule carries an `advertiser_id` naming its owner, and it frequently differs from the `account_id` you passed. The rule itself, both directions it runs in, and the field evidence are in `skills/discovery/SKILL.md` → *The account you query is often not the account that owns the rules*. What follows is only what it blocks on a write.
 
 Two consequences, both blocking:
