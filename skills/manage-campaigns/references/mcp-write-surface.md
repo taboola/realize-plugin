@@ -319,10 +319,12 @@ write here reaches campaigns the user did not name.
 of every ad built from that creative that is not stopped. That list **is** the blast radius, and no
 write tool reports it back. A preview that shows only the creative is wrong by construction.
 
-**Not every account has the Creative Library.** All of these answer `403 "Creative library is not
-enabled for this account"` where it is off, and no account read says in advance. The cheap probe is
-`get_creatives` with `page_size: 1`; it changes nothing. On a NETWORK / admin account `creative_ids`
-is required. DISPLAY creatives sit behind a second account flag and answer `403 "Display items are
+**Not every account has the Creative Library.** Where it is off, the three library tools answer
+`403 "Creative library is not enabled for this account"` and `create_item_from_creative` answers
+`403 "creative_id is not supported for this account"` — same cause, different wording. No account
+read says in advance. The cheap probe is
+`get_creatives` with `page_size: 1`; it changes nothing. On an **admin network** account `creative_ids` is required — without it the call is refused
+with a 400. A plain NETWORK or GROUP account is not affected, though the MCP tool text says it is. DISPLAY creatives sit behind a second account flag and answer `403 "Display items are
 not enabled for this account"`.
 
 ### What each tool does
@@ -340,14 +342,17 @@ be changed afterwards.
 
 ### Four behaviours that decide what the preview must say
 
-- **An edit reaches every linked ad, and sends them back through review.** `title`, `description`,
-  `thumbnail_url`, `cta` and the display tag propagate to each ad, and the changed ads return to
-  `PENDING` approval. There is no draft-and-publish: the ad stops serving until review clears it.
+- **An edit reaches every linked ad, and most edits send them back through review.** `title`,
+  `description`, `thumbnail_url`, `cta` and the display tag all propagate to each ad. Of those,
+  `title`, `description`, `thumbnail_url`, `url` and the display tag also return the ad to `PENDING`
+  approval, and there is no draft-and-publish, so the ad stops serving until review clears it.
+  **A `cta`-only edit is the exception**: it reaches the ads and leaves them approved and serving.
+  Changes to `name`, `custom_id`, pixels and viewability tags reach no existing ad at all.
   Automated review settles most standard edits in minutes, but a new account, a sensitive vertical or
   a policy hit goes to a person. **Say this in the preview, with the campaign list** — the user is
   approving a pause across campaigns, not a text change.
 - **`url` is the exception: it only propagates when the destination really changes.** The comparison
-  ignores `http` vs `https`, a leading `www.`, a default port and a bare trailing `/`. An edit that
+  ignores `http` vs `https`, a leading `www.`, a default port and a path of exactly `/`. A trailing slash deeper in the path is a real difference — `site.com/page/` and `site.com/page` are two destinations. An edit that
   differs only in those reaches no ad, while the reply still reads like a success.
 - **An edit that makes the creative identical to another one destroys it.** The two are merged: the
   edited creative becomes `TERMINATED` permanently, its ads move to the other creative, and the reply
@@ -371,16 +376,30 @@ Prefer `create_item_from_creative` when the user wants the same ad running somew
 the link, so one later edit updates every copy. Use `create_native_item` / `create_display_item` when
 the content is genuinely different. **On an account with the library on, a `create_native_item` whose
 content matches an existing creative is linked to it anyway** — so an ad can end up sharing a creative
-nobody connected it to, and a later `update_creative` reaches it. Editing an individual ad's title,
-image or description detaches it into its own creative; editing only its landing-page URL does not.
+nobody connected it to, and a later `update_creative` reaches it. Editing one ad's title,
+description, image, cta **or landing-page URL** re-links that ad: it moves to a new creative of its
+own, or to an existing one the new content matches. The only exemption is a URL edit the destination
+comparison treats as unchanged. **If that ad is the creative's only ad nothing detaches** — the
+creative itself is rewritten in place.
 
 ### Retiring a creative
 
-`delete_creative` exists upstream and is **not wired here** — see `os/guardrails.md` → *Write tool gate*.
-What the agent may say is what the Realize help centre says: deleting a creative in use removes its ads
-from every campaign and stops them immediately, it cannot be undone, and the way to keep existing ads
-live is to duplicate the creative first. Reporting history is kept either way. Pausing the ads, or
-pausing their campaigns, is the reversible move and is an ordinary `update_campaign` / item write.
+`delete_creative` exists upstream and is **not wired here** — see `os/guardrails.md` → *Write tools
+governed by this gate*. What the agent may say is what Realize's own delete warning says: deleting a
+creative that is in use removes its ads from every campaign and stops them immediately, it cannot be
+undone, and duplicating the creative first is how to keep existing ads live. Reporting history
+survives either way.
+
+The reversible move is to pause the ads themselves, one item write each, taken from `ads.ads[]`.
+**The wired tools cannot duplicate a creative**: `create_creative` with identical content returns the
+existing creative rather than a copy, so a true duplicate only exists through the Realize UI. Say
+that plainly instead of calling `create_creative` and reporting a copy that was never made.
+
+What each tool's own text gets wrong, all checked 2026-12-29 and all recorded in `.claude/CLAUDE.md`:
+`update_creative` says the edit "ALWAYS reaches every ad", while a `url` whose normalised destination
+is unchanged reaches none and a `cta`-only edit leaves the ads approved; the `custom_id` field says it
+is "Not copied to its ads", while it is copied when the ad is built; and `get_creatives` says
+`creative_ids` is required "on a NETWORK/admin account", while only an admin network needs it.
 
 MCP source and Realize platform source, both checked 2026-12-29.
 

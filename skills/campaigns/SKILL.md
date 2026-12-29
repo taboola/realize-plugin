@@ -27,7 +27,7 @@ Inspection of campaigns and their items (creatives) for a given account using th
 | `mcp__realize-mcp__get_creatives` | `account_id` | **Yes** — `page` / `page_size`, max 50 (default 20) |
 | `mcp__realize-mcp__get_campaign_groups` | `account_id` | **Yes** — `page` / `page_size`, max 50. To read **one** group, pass `campaign_group_id` — that returns the full record. `search_text` is for finding a group by name. See `knowledge/campaign-structure.md` → *Reading a campaign group*. Pagination applies to the list form only. |
 
-`list_campaigns` **is paginated and caps at 10 rows per page** — page until a short page before claiming you have every campaign. `list_items` is not paginated: if a campaign has hundreds of items they all come back in one call, so filter or summarize in post-processing. Of these, only `get_campaign_groups` accepts filter parameters (`statuses`, `search_text`); the rest take none.
+`list_campaigns` **is paginated and caps at 10 rows per page** — page until a short page before claiming you have every campaign. `list_items` is not paginated: if a campaign has hundreds of items they all come back in one call, so filter or summarize in post-processing. Of these, `get_campaign_groups` accepts `statuses` / `search_text` and `get_creatives` accepts `statuses` / `creative_ids`; the rest take none.
 
 **The owning-account rule.** `get_campaign`, `list_items` and `get_campaign_groups` need the campaign's **owning** account, which is the `advertiser_id` on the campaign row from `list_campaigns` — not necessarily the account you listed from. A NETWORK or parent account can *list* its children's campaigns but rejects calls scoped to them — 404 on campaign-level calls, 403 on item-level ones, and a group read against the wrong account does not return the group — whether it errors or comes back empty, treat it as unread, never as "this campaign has no group goal". Always carry `advertiser_id` forward from the listing rather than reusing the account you searched with.
 
@@ -71,14 +71,22 @@ campaigns at once; `get_creatives` reads that library. Not every account has it 
 every call answers `403 "Creative library is not enabled for this account"`, which is also the
 cheapest way to check, with `page_size: 1`.
 
+**On that 403, say it is an account setting and answer the question anyway.** Creatives there belong
+to individual campaigns, so the same image is a separate ad in each one: find them with
+`list_campaigns` + `list_items` and say that editing one does not change the others. Do not retry the
+call, do not report it as something Realize or the plugin cannot do, and do not offer to switch the
+feature on — nothing here can.
+
+Page until a short page before saying you have every creative; the response does not carry a total.
+
 Each creative carries **`ads.ads[]`**: the id, campaign id and campaign name of every ad built from
 it that is not stopped. Read it whenever the user asks where a creative is running, and **always**
 before any creative write — an edit to a creative reaches all of those ads at once, which is why
 `skills/manage-campaigns/references/mcp-write-surface.md` → *Creative Library write tools* requires
 the campaign list in the preview.
 
-Deleted creatives are `TERMINATED` and left out unless `statuses` asks for them. On a NETWORK or
-admin account `creative_ids` is required. A creative with no ads has no `ads` key at all — absent,
+Deleted creatives are `TERMINATED` and left out unless `statuses` asks for them. On an **admin network** account `creative_ids` is required, and the call is refused with a 400
+without it; a plain NETWORK or GROUP account is not affected. A creative with no ads has no `ads` key at all — absent,
 not empty.
 
 Ads made from a creative show a `creative_id`; on an account without the library that field is

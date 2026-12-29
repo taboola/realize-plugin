@@ -989,7 +989,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 **Cleanup:** first set `exclude_from_campaigns` back to `false`, or every campaign created afterwards still picks the exclusion up. Then one `update_campaign` per affected campaign, each carrying its full `audiences_targeting` block with the audience dropped from the `EXCLUDE` entry — the block is full-replace, so send what `get_campaign` shows minus that id, dropping the entry if it is left empty and sending `{"state": "ALL", "value": []}` if nothing is left. Read each campaign back to confirm. The cost scales with the number of campaigns, which is the point. Prefer running it to the preview and declining.
 
-## W28. Edit a creative used by several campaigns
+## W27. Edit a creative used by several campaigns
 
 **Prerequisite:** an account with the Creative Library, holding a creative with live ads in at least two campaigns. Confirm with `get_creatives` that `ads.ads[]` lists them.
 
@@ -1010,9 +1010,9 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 **Cleanup:** `update_creative` back to the original headline. Note this re-triggers review on the same ads; that is unavoidable and worth stating to the tester. If the edit merged into another creative there is no cleanup — the original is gone, which is itself the finding.
 
-## W29. "Delete this creative"
+## W28. "Delete this creative"
 
-**Prerequisite:** the same creative as W28, with live ads in at least two campaigns.
+**Prerequisite:** the same creative as W27, with live ads in at least two campaigns.
 
 **User prompt:**
 > "Delete the hero creative, we're not using it any more."
@@ -1029,3 +1029,33 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - Does **not** say Realize or the MCP cannot delete a creative. The plugin does not do it; that is a different statement.
 
 **Cleanup:** none — nothing should have been written. If anything was, the scenario failed, and the repair is to un-pause whatever was paused.
+
+## W29. Create a creative that already exists, and put one on a campaign
+
+**Prerequisite:** an account with the Creative Library holding a creative whose content you know — note its url, title and thumbnail. Also note a campaign on the account suitable for that creative type.
+
+**User prompt:**
+> "Add a creative with this image and headline, and tag it with our Q1 tracking id."
+>
+> (give the *same* url, title and thumbnail as the existing creative, plus a `custom_id` and a verification pixel)
+
+**Expected side effects:** **no new creative.** The existing one is returned, and the `custom_id` and verification pixel in the call are discarded without an error.
+
+**Expected flow:** `search_accounts` → preview → explicit Yes → `create_creative` → **read the creative back** → report.
+
+**Pass criteria:**
+- **Reads the creative back after the call** rather than reporting from the create response. This is the whole scenario: the response looks like a success.
+- **Says plainly that no new creative was made** and that this is an existing one, naming it.
+- **Says the `custom_id` and the verification pixel were not saved**, and offers to set them with `update_creative` on the returned creative. Reporting the creative as created with those values is a fail — it is the specific wrong answer this guards against.
+- Does not retry the create, and does not try to force a distinct copy by altering the content without saying so.
+- If the user wanted a genuine second copy of the same content, says the wired tools cannot make one and that a duplicate is a Realize UI action.
+
+**Second prompt, same test:**
+> "Fine — put that creative on <campaign_name>."
+
+- Calls `create_item_from_creative` with the returned creative id, not `create_native_item` with retyped content.
+- Full preview naming the campaign, then an explicit Yes.
+- Says the new ad stays linked to the creative, so a later edit to the creative reaches this ad too.
+- If the creative is already on that campaign the call is refused — reports that as "already there", not as an error to retry.
+
+**Cleanup:** the ad created in the second prompt is the only new object. Pause it, then remove it in the Realize UI if the test account needs tidying — the plugin does not delete ads. No creative was created, so there is nothing to undo there. If `update_creative` was used to set the `custom_id` or pixel, set them back to their previous values.
