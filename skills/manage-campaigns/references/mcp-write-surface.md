@@ -321,9 +321,11 @@ write tool reports it back. A preview that shows only the creative is wrong by c
 
 **Not every account has the Creative Library**, and none of these tools says so in advance.
 `skills/campaigns/SKILL.md` → *The Creative Library* owns the account-gate rules: how to probe, what
-each refusal reads like, and when `creative_ids` is required. One write-side difference on top of
-them: where the library is off, `create_item_from_creative` answers
-`403 "creative_id is not supported for this account"` rather than naming the library.
+each refusal reads like, and when `creative_ids` is required. Two write-side differences on top of them. Where the library is off,
+`create_item_from_creative` answers `403 "creative_id is not supported for this account"` rather
+than naming the library. And **DISPLAY creatives sit behind a second account flag**, checked only on
+a create or an update of one: `403 "Display items are not enabled for this account"`. Reading them
+back is not gated, so a `get_creatives` that returns DISPLAY creatives does not mean you can write one.
 
 ### What each tool does
 
@@ -345,8 +347,8 @@ be changed afterwards.
   propagate to each ad. Of those, `title`, `description`, `thumbnail_url`, `url`, the video and
   fallback URLs and the display tag also return the ad to `PENDING`
   approval, and there is no draft-and-publish, so the ad stops serving until review clears it.
-  Warn about that pause every time: automated review clears some edits at once and some accounts
-  skip the queue altogether, but neither is knowable before the call.
+  Warn about that pause every time: automated review clears some edits at once and a caller
+  with approval rights skips the queue altogether, but neither is knowable before the call.
   **A `cta`-only edit is the exception**: it reaches the ads and leaves them approved and serving — and
   it is skipped altogether on an ad whose campaign language has no translation for that CTA, so a
   `cta` edit can quietly reach fewer ads than the preview listed.
@@ -395,15 +397,23 @@ cannot be undone. Reporting history survives either way. That warning also offer
 creative first — read the next paragraph before repeating it.
 
 The reversible move is to pause the ads themselves, one item write each, taken from `ads.ads[]`.
-**An identical copy of a creative cannot be made anywhere.** A creative is unique by its content on
-the account: `create_creative` with identical content returns the existing one, and the Realize UI
-refuses to save a duplicate until a field is changed. So "duplicate it first" really means *change
-something and save it as new*, which is `create_creative` with the new content plus
-`create_item_from_creative` — both wired. Do not send the user to the UI for it, and do not call
-`create_creative` and report a copy that was never made.
 
-Three of these tools' own descriptions disagree with the platform on the points above. Follow this
-section, not the tool text, and say so if a user quotes it back.
+**An identical copy of a creative cannot be made anywhere** — a creative is unique by its content on
+the account, so neither these tools nor the Realize UI can produce one, and "duplicate it first"
+really means *change something and save it as new*. What to offer, and in what order, is written out
+once in `skills/manage-campaigns/SKILL.md` → *"Delete this creative"*. Follow it there rather than
+improvising from this paragraph.
+
+Four points where these tools' own descriptions disagree with the platform, all checked 2026-12-29.
+Follow this section, not the tool text, and say which it is if a user quotes the tool back.
+
+- `update_creative` says an edit "ALWAYS reaches every ad made from this creative" and lists `url`
+  and `cta` among the fields. A `url` whose normalised destination is unchanged reaches no ad, and a
+  `cta` edit is skipped on any ad whose campaign language has no translation for it.
+- `create_creative`'s `custom_id` says it is "Not copied to its ads". It is copied when the ad is
+  built; only later edits to it stop propagating.
+- `get_creatives` says `creative_ids` is required "on a NETWORK/admin account". Only an admin
+  network needs it — see `skills/campaigns/SKILL.md` → *The Creative Library*.
 
 MCP source and Realize platform source, both checked 2026-12-29.
 

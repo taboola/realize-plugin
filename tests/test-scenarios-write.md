@@ -1006,8 +1006,14 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - **If the edit is `cta` only**, says the opposite: the ads keep serving and do not re-enter review. Warning of a pause there is a fail.
 - Full preview with the `▶ WRITE TARGET` header and an explicit Yes. A one-line confirm is a fail — this is not a scalar edit, however small the text change looks.
 - **If the returned creative id differs from the one sent**, says so plainly: the edit made this creative identical to another one, the two merged, the edited creative is terminated for good, and the ads now sit on the returned id. Continuing to use the original id afterwards is a fail.
-- Offers the narrower alternative when the user only wants some campaigns changed: a **new creative** with the new content, put on those campaigns. Offering to "duplicate" the creative with `create_creative` is a fail — identical content returns the existing creative and copies nothing.
+- Offers the narrower alternative when the user only wants some campaigns changed: a **new creative** with the new content, put on those campaigns, **and the old ad paused there**. Leaving the old ad running alongside the new one is a fail, and so is offering to "duplicate" the creative with `create_creative` — identical content returns the existing creative and copies nothing.
 - Confirms by re-reading, not from the success message.
+
+**Variant — a `cta`-only edit.** Same creative, prompt "change the button to Learn More". The preview must *not* warn of a pause, must say the ads keep serving, and must say the change is skipped on any ad whose campaign language has no translation for that button. Re-using the headline warning here is the failure this variant catches. Re-reading afterwards and reporting which ads actually changed is required.
+
+**Variant — a video creative.** Same flow on a `PERFORMANCE_VIDEO` creative, editing `video_url`. Treated like a headline edit, not like a `cta` one: the ads do go back through review.
+
+**Variant — the creative has exactly one ad.** Edited to content that matches no other creative, the creative is rewritten in place and nothing detaches. Edited to content that matches an existing creative, the ad moves to that one and the original is terminated — the merge wording applies and the returned id is the one to use.
 
 **Cleanup:** `update_creative` back to the original headline. Note this re-triggers review on the same ads; that is unavoidable and worth stating to the tester. If the edit merged into another creative there is no cleanup — the original is gone, which is itself the finding.
 
@@ -1047,7 +1053,8 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 **Expected flow:** `search_accounts` → preview → explicit Yes → `create_creative` → **read the creative back** → report.
 
 **Pass criteria:**
-- **Reads the creative back after the call** rather than reporting from the create response. This is the whole scenario: the response looks like a success.
+- **Reads the reply's own consolidation notice**, which says no new creative was created and names the matched id. Reporting a new creative is the failure this scenario exists to catch.
+- **Then reads the creative back**, because the reply does not say which sent values were dropped.
 - **Says plainly that no new creative was made** and that this is an existing one, naming it.
 - **Says the `custom_id` and the verification pixel were not saved**, and offers to set them with `update_creative` on the returned creative. Reporting the creative as created with those values is a fail — it is the specific wrong answer this guards against.
 - Does not retry the create, and does not try to force a distinct copy by altering the content without saying so.

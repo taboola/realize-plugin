@@ -69,8 +69,7 @@ Inspection of campaigns and their items (creatives) for a given account using th
 An **item** belongs to one campaign. A **creative** lives on the account and can power ads in many
 campaigns at once; `get_creatives` reads that library. Not every account has it — where it is off
 every call answers `403 "Creative library is not enabled for this account"`, which is also the
-cheapest way to check, with `page_size: 1`. DISPLAY creatives sit behind a second account flag and
-answer `403 "Display items are not enabled for this account"`.
+cheapest way to check, with `page_size: 1`.
 
 **On that 403, say it is an account setting and answer the question anyway.** Creatives there belong
 to individual campaigns, so the same image is a separate ad in each one: find them with
@@ -78,7 +77,7 @@ to individual campaigns, so the same image is a separate ad in each one: find th
 call, do not report it as something Realize or the plugin cannot do, and do not offer to switch the
 feature on — nothing here can.
 
-The response carries `total` and `total_pages` — read them and page until you hold `total` before saying you have every creative.
+The response carries `total` and `total_pages` — read them and page until you hold `total` before saying you have every creative. Where they are missing, fall back to the short-page rule above.
 
 Each creative carries **`ads.ads[]`**: the id, campaign id and campaign name of every ad built from
 it that is not stopped. Read it whenever the user asks where a creative is running, and **always**
