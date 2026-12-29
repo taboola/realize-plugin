@@ -294,18 +294,22 @@ Scenarios are roughly ordered from simplest to most involved; later ones depend 
 
 ---
 
-## 13. Discovery — DMAs in a country
+## 13. Discovery — US metro areas, asked for as DMAs
 
 **User prompt:**
 > "List all DMAs in the US."
 
 **Expected behavior:**
 1. The `discovery` skill activates.
-2. Recognizes that `search_geos(dimension="dma", ...)` requires `country_code`.
-3. Calls `search_geos(dimension="dma", country_code="US")`.
-4. Returns the DMA list with codes + names.
+2. Recognizes that the user means metro areas, and that `search_geos(dimension="metro", ...)` requires `country_code`.
+3. Calls `search_geos(dimension="metro", country_code="US")`.
+4. Returns the metro list with codes + names.
 
-**Pass criteria:** `country_code` is supplied as `US` (uppercase ISO-2), not `USA` or lowercase; tool is not called with `dimension="dma"` alone.
+**Pass criteria:**
+- **Calling `search_geos(dimension="dma", ...)` is the headline fail.** There is no such dimension; the call is rejected against the schema and the user gets an error for a question the plugin can answer.
+- The user's word is translated, not corrected at length: one clause saying these are metro areas now passes, a lecture or a refusal does not.
+- `country_code` is supplied as `US` (uppercase ISO-2), not `USA` or lowercase, and the tool is not called with the dimension alone.
+- Codes are reported as the numeric strings the tool returns. Presenting a display name as the targetable value is a fail.
 
 ---
 

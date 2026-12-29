@@ -64,13 +64,15 @@ All optional; populate where the request specifies. Item-level targeting does no
 
 ### Geo
 
-**Country-level (`country_targeting`) is independent.** Among the sub-country dimensions (`region_country_targeting`, `dma_country_targeting`, `city_targeting`, `postal_code_targeting`), pick **at most one** per campaign — mutex applies within that group only. A campaign can have `country_targeting` AND one sub-country dimension simultaneously (e.g., country=US + city=[NYC, LA]); it cannot have two sub-country dimensions at once (e.g., region + city).
+**Country-level (`country_targeting`) is independent.** Among the sub-country dimensions (`region_country_targeting`, `metro_targeting`, `city_targeting`, `postal_code_targeting`), pick **at most one** per campaign — mutex applies within that group only. A campaign can have `country_targeting` AND one sub-country dimension simultaneously (e.g., country=US + city=[NYC, LA]); it cannot have two sub-country dimensions at once (e.g., region + city). **Two of them in one call are refused**, in an error naming both fields. **One of them sent against a different stored one replaces it silently**, in either direction — writing region, city or postal code clears a stored metro block, and writing metro clears a stored region, city or postal block. Name what is being cleared in the preview; nothing in the response says it happened (platform source, checked 2026-12-29).
+
+**DMA targeting is gone — `metro_targeting` replaces it** (MCP source and Realize platform source at `origin/master`, both checked 2026-12-29). `dma_country_targeting` is no longer a field on either side: the platform's campaign model dropped it, and sending it on a create, an update or a reach estimate is **refused with an error naming the field**, never dropped or rewritten. A read will not show it either. Metro covers US metro market areas and is **US-only** — it needs `country_targeting` set to **exactly one** country, `US`, with type `INCLUDE`; US alongside a second country is refused, and the country may be set in the same call. Take codes from `search_geos(dimension="metro", country_code="US")` and send the `code`, never the display name. A sub-country list is capped at **400** entries by the platform, which is configurable per account; the catalogue holds 210 metros today, so it does not bind. Say *metro areas*, not DMAs, and do not offer the Realize UI as a way to keep using DMA — it is gone there too.
 
 | Field | Shape | Resolver |
 |---|---|---|
 | `country_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [ISO-2 codes]}` | `search_geos(dimension=countries)` |
 | `region_country_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [region IDs]}` | `search_geos(dimension=regions)` |
-| `dma_country_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [DMA codes]}` | `search_geos(dimension=dma)` |
+| `metro_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [metro codes]}` — US only | `search_geos(dimension=metro, country_code=US)` |
 | `city_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [city IDs]}` | `search_geos(dimension=cities)` |
 | `postal_code_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [postal codes]}` | `search_geos(dimension=postal_codes)` |
 
@@ -345,7 +347,7 @@ The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Pos
 | Tool | Returns | Used for |
 |---|---|---|
 | `search_accounts(query, page, page_size)` | Account list with opaque `account_id` strings | Resolve account first. `page_size` hard cap = 10. |
-| `search_geos(dimension, country_code?)` | Geo entities | Country / region / DMA / city / postal codes. Pick one dimension per call. |
+| `search_geos(dimension, country_code?)` | Geo entities | `countries`, `regions`, `metro`, `cities`, `postal_codes` — pick one per call. Every dimension but `countries` needs `country_code`; `metro` is US-only. There is no `dma` dimension. |
 | `search_audiences(account_id, audience_id?, audience_type?, combinable?, search_text?, country_codes?, country_targeting_type?)` | Every audience on the account, across all subtypes | Pixel-built segments, CRM uploads, saved combined audiences. **There is no `query` parameter.** See `knowledge/audiences.md` for the three modes and the traps. |
 | `search_lookalike_audiences(account_id, country_code?)` | Predictive audiences already built on the account | Pixel-, CRM- and PBP-seeded. `country_code` is a single ISO-2 code. **There is no `query` parameter**, and seeds are built in the Realize UI — no MCP tool creates one. |
 | `search_contextual_segments(account_id, country_codes?, country_targeting_type?)` | Network-wide marketplace catalogue | Demographics, interests, 3P data partner segments. NEVER expected empty for a US-targeted campaign. |

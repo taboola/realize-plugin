@@ -12,7 +12,7 @@ Resolve opaque IDs and enumerate the catalogs that Realize's targeting / audienc
 
 Trigger on any of:
 
-- "What countries / regions / DMAs / cities / postal codes can I target?"
+- "What countries / regions / US metro areas (DMAs) / cities / postal codes can I target?"
 - "What operating systems / browsers does Realize support?"
 - "What audiences / lookalike audiences / contextual segments are available on account X?"
 - "List publishers on account X" / "Find publishers matching <name>"
@@ -31,7 +31,7 @@ For pulling **performance numbers**, route to the `reports` skill instead. For c
 
 | Tool | Required params | Optional params | Returns |
 |---|---|---|---|
-| `mcp__realize-mcp__search_geos` | `dimension` ∈ {`countries`, `regions`, `dma`, `cities`, `postal_codes`} | `country_code` (ISO-2 — **required** when `dimension` ≠ `countries`) | `{dimension, values: [{code, name}, ...]}` |
+| `mcp__realize-mcp__search_geos` | `dimension` ∈ {`countries`, `regions`, `metro`, `cities`, `postal_codes`} — no `dma` | `country_code` (ISO-2 — **required** when `dimension` ≠ `countries`; `metro` takes `US` only) | `{dimension, values: [{code, name}, ...]}` |
 | `mcp__realize-mcp__search_techno` | `dimension` ∈ {`operating_system_versions`, `browsers`} | `os_family` (**required** when `dimension=operating_system_versions`) | `{dimension, values: [...]}` |
 | `mcp__realize-mcp__search_audiences` | `account_id` | `audience_id` + `audience_type` ∈ {`PIXEL`, `COMBINED`, `CUSTOMER_LIST`} (read one in full), `combinable` (list what may go inside a combined audience — a different population), `search_text` (only with `combinable`), `country_codes` (comma-separated ISO-2), `country_targeting_type` ∈ {`ALL`, `INCLUDE`, `EXCLUDE`} | Audience list; each row carries `id`, `audience_name`, `data_type`, `is_archived` ... |
 | `mcp__realize-mcp__search_lookalike_audiences` | `account_id` | `country_code` (ISO-2) | Lookalike rules with `rule_id`, ... |
@@ -43,7 +43,7 @@ For pulling **performance numbers**, route to the `reports` skill instead. For c
 
 ## Examples
 
-- *"What DMAs are available in the US?"* → `search_geos(dimension="dma", country_code="US")`.
+- *"What metro areas can I target in the US?"* → `search_geos(dimension="metro", country_code="US")`. **There is no `dma` dimension** — metro replaced it, and a request phrased as DMAs is answered with metro areas rather than refused. What metro can and cannot do on a write: `skills/manage-campaigns/references/mcp-write-surface.md` → *Geo*.
 - *"List regions in Brazil."* → `search_geos(dimension="regions", country_code="BR")`.
 - *"All Windows OS versions I can target?"* → `search_techno(dimension="operating_system_versions", os_family="Windows")`.
 - *"Audiences on account advertiser_12345_prod for US/CA, include-mode."* → `search_audiences(account_id="advertiser_12345_prod", country_codes="US,CA", country_targeting_type="INCLUDE")`.
@@ -62,7 +62,7 @@ For pulling **performance numbers**, route to the `reports` skill instead. For c
 1. **Resolve `account_id` first** (if the tool requires it) via the `accounts` skill — see the [`accounts`](../accounts/SKILL.md) skill.
 2. **Pick the narrowest tool** for the question. Don't pull all publishers when the user named one.
 3. **Honor the dimension prerequisites:**
-   - `search_geos` with `dimension` in {`regions`, `dma`, `cities`, `postal_codes`} requires `country_code` — ask the user for it before calling, or default to the user's stated geo if obvious.
+   - `search_geos` with `dimension` in {`regions`, `metro`, `cities`, `postal_codes`} requires `country_code` — ask the user for it before calling, or default to the user's stated geo if obvious. `metro` is US-only, so `US` is the only value it accepts.
    - `search_techno` with `dimension=operating_system_versions` requires `os_family` (e.g., `Windows`, `iOS`, `Android`, `macOS`).
 4. **Summarize in prose, not raw JSON.** Pick the 3–5 most relevant rows, surface IDs alongside display names so the user can paste them downstream. If the list is long, offer to filter or paginate.
    - **Conversion rules: ACTIVE by default, disclosed.** When listing or resolving conversion rules, work with `status: "ACTIVE"` rules only and always add one short line with exact counts — e.g., *"showing 102 active rules — 176 disabled/archived skipped, say if you want them"*. Include DISABLED / ARCHIVED rules only when the user explicitly asks ("show all", "include disabled"). Never skip silently: the disclosure line is mandatory whenever anything was filtered out. This default is for user-facing listings only — when the read feeds a pre-write collision check in `manage-campaigns`, all statuses count. Word any oversized-response disclosure without file paths or tool names (the internals bans in `os/guardrails.md` still apply).

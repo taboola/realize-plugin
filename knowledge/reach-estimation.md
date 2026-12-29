@@ -35,7 +35,7 @@ Send the same targeting / bidding fields you would send to `create_campaign`. Th
 | Field | Notes |
 |---|---|
 | `country_targeting` | `{type: INCLUDE\|EXCLUDE\|ALL, value: [ISO-2 codes]}`. Resolve codes via `search_geos(dimension=countries)`. |
-| `region_country_targeting` / `dma_country_targeting` / `city_targeting` / `postal_code_targeting` | Same shape as on `create_campaign`. Sub-dimension mutex applies (at most one). |
+| `region_country_targeting` / `metro_targeting` / `city_targeting` / `postal_code_targeting` | Same shape as on `create_campaign`. Sub-dimension mutex applies (at most one). `metro_targeting` is the US metro dimension; `dma_country_targeting` is refused here too, so forecast US metro areas with metro — `skills/manage-campaigns/references/mcp-write-surface.md` → *Geo*. |
 | `platform_targeting` | `{type: INCLUDE\|EXCLUDE\|ALL, value: [DESK\|PHON\|TBLT\|TV\|OTHR\|NA]}`. |
 | `audiences_targeting` | `{state: ALL\|EXISTS, value: [{type: INCLUDE\|EXCLUDE, value: [int]}]}`. IDs from `search_audiences`. Envelope and traps: `knowledge/audiences.md`. |
 | `contextual_segments_targeting` | `{state: ALL\|EXISTS, value: [{type: INCLUDE\|EXCLUDE, value: [int]}]}`. IDs from `search_contextual_segments`. |

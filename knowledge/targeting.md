@@ -94,7 +94,7 @@ When the Reach Estimator flags a campaign as narrowly targeted (lower-bound reac
 
 | # | Dimension | Common restrictive patterns to look for |
 |---|---|---|
-| 1 | **Geo** | Single small country, very few cities / regions, restrictive DMA, postal-code targeting. Check `country_targeting`, `region_country_targeting`, `dma_country_targeting`, `city_targeting`, `postal_code_targeting`. |
+| 1 | **Geo** | Single small country, very few cities / regions, a narrow set of US metro areas, postal-code targeting. Check `country_targeting`, `region_country_targeting`, `metro_targeting`, `city_targeting`, `postal_code_targeting`. |
 | 2 | **Audience** | Small custom audience segments, narrow lookalikes, niche behavioural segments. Check `audiences_targeting`, `lookalike_audience_targeting`, `contextual_segments_targeting`. |
 | 3 | **Publisher targeting** | Small whitelist (approved-list mode) or aggressive exclusions. Check `publisher_targeting`. |
 | 4 | **Bidding** | Fixed CPC well below market, or no automated bid strategy on a campaign that needs one. Check `bid_strategy` and `cpc`. |

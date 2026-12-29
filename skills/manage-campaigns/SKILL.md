@@ -345,7 +345,7 @@ If the user did not explicitly say to launch, set `is_active=false` (or omit, si
 
 ### Targeting blocks (geo, device, OS, browser, connection, audience, lookalike, contextual, publisher, dayparting, conversion-rules)
 
-The full-replace gotcha: each targeting block is partial-merge at the section level (sending `region_country_targeting` alone does not affect `country_targeting`), but **within** a section, the values are full-replace — sending `country_targeting={include:['CA']}` *replaces* the include list with `['CA']` and deletes everything else.
+The full-replace gotcha: each targeting block is partial-merge at the section level (sending `region_country_targeting` alone does not affect `country_targeting`) — **with one exception: the four sub-country geo blocks replace each other**, so a region write silently clears a stored metro block and vice versa; `references/mcp-write-surface.md` → *Geo* has the rule, and the preview must name what is being cleared. But **within** a section, the values are full-replace — sending `country_targeting={include:['CA']}` *replaces* the include list with `['CA']` and deletes everything else.
 
 Mandatory pattern:
 
