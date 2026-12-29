@@ -341,10 +341,15 @@ be changed afterwards.
 ### Four behaviours that decide what the preview must say
 
 - **An edit reaches every linked ad, and most edits send them back through review.** `title`,
-  `description`, `thumbnail_url`, `url`, `cta` and the display tag all propagate to each ad. Of those,
-  `title`, `description`, `thumbnail_url`, `url` and the display tag also return the ad to `PENDING`
+  `description`, `thumbnail_url`, `url`, `cta`, the video and fallback URLs and the display tag all
+  propagate to each ad. Of those, `title`, `description`, `thumbnail_url`, `url`, the video and
+  fallback URLs and the display tag also return the ad to `PENDING`
   approval, and there is no draft-and-publish, so the ad stops serving until review clears it.
-  **A `cta`-only edit is the exception**: it reaches the ads and leaves them approved and serving.
+  Warn about that pause every time: automated review clears some edits at once and some accounts
+  skip the queue altogether, but neither is knowable before the call.
+  **A `cta`-only edit is the exception**: it reaches the ads and leaves them approved and serving — and
+  it is skipped altogether on an ad whose campaign language has no translation for that CTA, so a
+  `cta` edit can quietly reach fewer ads than the preview listed.
   Changes to `name`, `custom_id`, pixels and viewability tags reach no existing ad at all.
   **Say the pause in the preview, with the campaign list** — the user is approving a pause across
   campaigns, not a text change. Do not quote how long review takes: this surface's standing figure
@@ -378,21 +383,24 @@ content matches an existing creative is linked to it anyway** — so an ad can e
 nobody connected it to, and a later `update_creative` reaches it. Editing one ad's title,
 description, image, cta **or landing-page URL** re-links that ad: it moves to a new creative of its
 own, or to an existing one the new content matches. The only exemption is a URL edit the destination
-comparison treats as unchanged. **If that ad is the creative's only ad nothing detaches** — the
-creative itself is rewritten in place.
+comparison treats as unchanged. **If that ad is the creative's only ad the creative is rewritten in place** — unless the new content
+matches another creative, in which case the ad moves to that one and the original is terminated.
 
 ### Retiring a creative
 
 `delete_creative` exists upstream and is **not wired here** — see `os/guardrails.md` → *Write tools
 governed by this gate*. What the agent may say is what Realize's own delete warning says: deleting a
-creative that is in use removes its ads from every campaign and stops them immediately, it cannot be
-undone, and duplicating the creative first is how to keep existing ads live. Reporting history
-survives either way.
+creative that is in use removes its ads from every campaign and stops them immediately, and it
+cannot be undone. Reporting history survives either way. That warning also offers to duplicate the
+creative first — read the next paragraph before repeating it.
 
 The reversible move is to pause the ads themselves, one item write each, taken from `ads.ads[]`.
-**The wired tools cannot duplicate a creative**: `create_creative` with identical content returns the
-existing creative rather than a copy, so a true duplicate only exists through the Realize UI. Say
-that plainly instead of calling `create_creative` and reporting a copy that was never made.
+**An identical copy of a creative cannot be made anywhere.** A creative is unique by its content on
+the account: `create_creative` with identical content returns the existing one, and the Realize UI
+refuses to save a duplicate until a field is changed. So "duplicate it first" really means *change
+something and save it as new*, which is `create_creative` with the new content plus
+`create_item_from_creative` — both wired. Do not send the user to the UI for it, and do not call
+`create_creative` and report a copy that was never made.
 
 Three of these tools' own descriptions disagree with the platform on the points above. Follow this
 section, not the tool text, and say so if a user quotes it back.

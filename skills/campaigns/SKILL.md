@@ -78,7 +78,7 @@ to individual campaigns, so the same image is a separate ad in each one: find th
 call, do not report it as something Realize or the plugin cannot do, and do not offer to switch the
 feature on — nothing here can.
 
-Page until a short page before saying you have every creative; the response does not carry a total.
+The response carries `total` and `total_pages` — read them and page until you hold `total` before saying you have every creative.
 
 Each creative carries **`ads.ads[]`**: the id, campaign id and campaign name of every ad built from
 it that is not stopped. Read it whenever the user asks where a creative is running, and **always**

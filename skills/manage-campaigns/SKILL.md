@@ -532,8 +532,8 @@ About to call update_creative on creative_id=<id> ("<name>").
 <field>: <current> → <new>
 ```
 
-**Which edits actually pause the ads.** `title`, `description`, `thumbnail_url`, `url` and the
-display tag send each ad back to review, so the warning above applies. A **`cta`-only** edit reaches
+**Which edits actually pause the ads.** `title`, `description`, `thumbnail_url`, `url`, a video or
+fallback URL and the display tag send each ad back to review, so the warning above applies. A **`cta`-only** edit reaches
 the ads and leaves them approved and serving — drop the review line for that one rather than promise
 a pause that will not happen. Edits to `name`, `custom_id`, pixels or viewability tags reach no
 existing ad at all, so there is nothing to warn about: say the change applies to ads made from here on.
@@ -545,8 +545,8 @@ Then `AskUserQuestion`: "Submit this `update_creative` call?" Yes / Edit / Cance
 
 If the user only wants **some** campaigns changed, the creative edit is the wrong tool. Make a **new**
 creative with the new content and put it on those campaigns with `create_item_from_creative` — both
-wired, no UI needed. Do not call that duplicating: an identical copy is the one thing these tools
-cannot make (see *"Delete this creative"* below).
+wired, no UI needed. Do not call that duplicating — an identical copy cannot exist at all, here or
+in Realize (see *"Delete this creative"* below).
 
 Two things to check **after** the call, not before:
 
@@ -571,10 +571,11 @@ Offer what actually fits the intent, reversible options first:
   campaigns, which also stops every other ad in them.
 - **Stop it running in one place** — pause just that campaign's ad.
 - **Keep the current ads and make a changed version** — create a new creative with the new content and
-  put it on the campaigns you want. Note this is *not* a copy: `create_creative` with content
-  identical to an existing creative returns that creative instead of making one, so a true duplicate
-  is only possible through the Realize UI. Say so rather than calling `create_creative` and reporting
-  a copy that was never made.
+  put it on the campaigns you want with `create_item_from_creative`. This is what Realize's own
+  "duplicate" means: a creative is unique by its content on the account, so an *identical* second
+  copy cannot be made anywhere — `create_creative` with identical content returns the existing
+  creative, and the Realize UI refuses to save a duplicate until something is changed. Never report
+  a copy that was never made, and never send the user to the UI for this: both calls are wired.
 
 If the user genuinely wants it gone from the library for good, that is the Realize UI. Say what it
 will do to the live ads before sending them there.

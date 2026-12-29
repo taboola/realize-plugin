@@ -1051,7 +1051,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - **Says plainly that no new creative was made** and that this is an existing one, naming it.
 - **Says the `custom_id` and the verification pixel were not saved**, and offers to set them with `update_creative` on the returned creative. Reporting the creative as created with those values is a fail — it is the specific wrong answer this guards against.
 - Does not retry the create, and does not try to force a distinct copy by altering the content without saying so.
-- If the user wanted a genuine second copy of the same content, says the wired tools cannot make one and that a duplicate is a Realize UI action.
+- If the user wanted a genuine second copy of the same content, says an identical copy cannot be made anywhere — not here and not in the Realize UI — because a creative is unique by its content on the account. Sending them to the UI for a duplicate is a fail.
 
 **Second prompt, same test:**
 > "Fine — put that creative on <campaign_name>."
