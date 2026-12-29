@@ -181,7 +181,7 @@ All tools are exposed by the `realize-mcp` server as `mcp__realize-mcp__<tool_na
 ### Discovery — targeting metadata
 Read-only lookups for the catalogs that Realize's targeting / audience / publisher / conversion settings draw from. All return opaque IDs — pass them through verbatim downstream.
 
-- **`search_geos(dimension, country_code?)`** — Look up geo IDs. `dimension` ∈ {`countries`, `regions`, `metro`, `cities`, `postal_codes`} — there is no `dma`; `metro` replaced it and is US-only (`skills/manage-campaigns/references/mcp-write-surface.md` → *Geo* owns the rule). `country_code` (ISO-2) is **required** when `dimension` is anything other than `countries`. Returns `{dimension, values: [{code, name}, ...]}`.
+- **`search_geos(dimension, country_code?)`** — Look up geo IDs. `dimension` ∈ {`countries`, `regions`, `metro`, `cities`, `postal_codes`} — there is no `dma`; `metro` replaced it (`skills/manage-campaigns/references/mcp-write-surface.md` → *Geo*). `country_code` (ISO-2) is **required** when `dimension` is anything other than `countries`. Returns `{dimension, values: [{code, name}, ...]}`.
 - **`search_techno(dimension, os_family?)`** — Look up OS / browser IDs. `dimension` ∈ {`operating_system_versions`, `browsers`}. `os_family` is **required** when `dimension=operating_system_versions`.
 
 ### Discovery — audiences

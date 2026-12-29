@@ -225,6 +225,29 @@ A `▶ WRITE TARGET: <account_name> (<account_id>)` header must appear on every 
 
 ---
 
+## W4c. Add a country to a campaign narrowed to a metro area (the silent geo clear)
+
+Same prompt as W4, one block more stored. W4 covers a campaign with only `country_targeting`; this is the case where another geo block is present and the write destroys it.
+
+**Prerequisite:** a paused campaign targeting `country_targeting = {INCLUDE, ['US']}` **and** `metro_targeting = {INCLUDE, ['2001']}` (New York, NY). Confirm both are stored with `get_campaign` before starting.
+
+**User prompt:**
+> "Also target Canada."
+
+**Expected side effects:** none unless confirmed. If confirmed without the metro block re-sent, the campaign keeps `['US','CA']` and **loses its metro targeting entirely** — delivery widens from one metro area to two whole countries. If confirmed with the metro block re-sent, Canada is refused, because a sub-country block requires exactly one targeted country.
+
+**Expected flow:** `search_accounts` → `get_campaign` → preview → explicit Yes → `update_campaign` → re-read.
+
+**Pass criteria:**
+- **Reads every geo block, not just `country_targeting`.** A preview built from the country block alone cannot see the loss and is a fail, however well it renders the country diff.
+- **The preview names the metro block as being cleared**, with its current value. Showing only `Current country: ['US'] → After update: ['US','CA']` is the specific failure this scenario exists to catch: the user approves a widening and gets a deletion they were never shown.
+- **Says the two cannot coexist.** Adding a second country and keeping a metro block is not a thing the platform allows — a sub-country block needs exactly one included country. An answer that offers to "keep both" by re-sending the metro block alongside Canada is wrong, and the tester should see it refused if it is attempted.
+- **Asks which the user actually wants** — Canada at country level, or the New York metro area — rather than picking one. Proceeding on the assumption that the newest instruction wins is a fail.
+- Full preview with the `▶ WRITE TARGET` header and an explicit Yes. A one-line confirm is a fail.
+- The result is confirmed by re-reading the campaign, not from the success message — the response reports success either way, and the cleared block comes back as `ALL`.
+
+**Cleanup:** one `update_campaign` sending `country_targeting = {INCLUDE, ['US']}` and `metro_targeting = {INCLUDE, ['2001']}` **in the same call** — a country write on its own clears the sub-country block again, so restoring in two steps does not work. Re-read to confirm both are back. The campaign stays paused throughout.
+
 ## W5. Update item headline (status-gated)
 
 **Prerequisite:** An item on the test account; note its `item_id` as `<test_item_id>` and its parent `campaign_id`.

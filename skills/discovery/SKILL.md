@@ -31,7 +31,7 @@ For pulling **performance numbers**, route to the `reports` skill instead. For c
 
 | Tool | Required params | Optional params | Returns |
 |---|---|---|---|
-| `mcp__realize-mcp__search_geos` | `dimension` ∈ {`countries`, `regions`, `metro`, `cities`, `postal_codes`} — no `dma` | `country_code` (ISO-2 — **required** when `dimension` ≠ `countries`; `metro` takes `US` only) | `{dimension, values: [{code, name}, ...]}` |
+| `mcp__realize-mcp__search_geos` | `dimension` ∈ {`countries`, `regions`, `metro`, `cities`, `postal_codes`} — no `dma` | `country_code` (ISO-2 — **required** when `dimension` ≠ `countries`) | `{dimension, values: [{code, name}, ...]}` |
 | `mcp__realize-mcp__search_techno` | `dimension` ∈ {`operating_system_versions`, `browsers`} | `os_family` (**required** when `dimension=operating_system_versions`) | `{dimension, values: [...]}` |
 | `mcp__realize-mcp__search_audiences` | `account_id` | `audience_id` + `audience_type` ∈ {`PIXEL`, `COMBINED`, `CUSTOMER_LIST`} (read one in full), `combinable` (list what may go inside a combined audience — a different population), `search_text` (only with `combinable`), `country_codes` (comma-separated ISO-2), `country_targeting_type` ∈ {`ALL`, `INCLUDE`, `EXCLUDE`} | Audience list; each row carries `id`, `audience_name`, `data_type`, `is_archived` ... |
 | `mcp__realize-mcp__search_lookalike_audiences` | `account_id` | `country_code` (ISO-2) | Lookalike rules with `rule_id`, ... |
