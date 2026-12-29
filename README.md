@@ -107,7 +107,7 @@ This plugin wraps the remote [realize-mcp](https://github.com/taboola/realize-mc
 
 # discovery (look up IDs / catalogs)
 "What audiences are available for this account?"
-"List all DMAs in the US."
+"List the metro areas I can target in the US."
 "Show me publishers matching 'news' on this account."
 "What time zones does Realize support?"
 "What CTA button types exist for native items?"

@@ -64,14 +64,22 @@ All optional; populate where the request specifies. Item-level targeting does no
 
 ### Geo
 
-**Country-level (`country_targeting`) is independent.** Among the sub-country dimensions (`region_country_targeting`, `dma_country_targeting`, `city_targeting`, `postal_code_targeting`), pick **at most one** per campaign — mutex applies within that group only. A campaign can have `country_targeting` AND one sub-country dimension simultaneously (e.g., country=US + city=[NYC, LA]); it cannot have two sub-country dimensions at once (e.g., region + city).
+**Geo is four blocks that fight each other, under one that outranks all of them.** A campaign holds `country_targeting` plus **at most one** of `region_country_targeting`, `metro_targeting`, `city_targeting`, `postal_code_targeting`. Three rules follow, all of them platform behaviour (platform source, checked 2026-12-29):
+
+- **Two sub-country blocks in one call are refused.** Every pair. The error names the conflicting fields — except region + postal code, where the platform's message names postal code and *city*, a block that was never sent. Read that as "pick one", not as a hint about city.
+- **One sub-country block written over a different stored one replaces it, with no warning.** Every direction and every pair, not just the ones involving metro: a region write clears a stored metro block, a metro write clears a stored region, city or postal block, a city write clears a stored postal block. The call succeeds, and the only trace is that the replaced block reads back as `ALL` in the returned campaign. **Name the block being cleared in the preview** — that readback is not something the user sees.
+- **Any call carrying `country_targeting` clears every stored sub-country block.** Not only when the country changes: sending the block at all wipes stored region, metro, city and postal code. One sent **in the same call** survives, because it is re-applied afterwards; one that is merely stored does not. So *"also target Canada"* on a campaign narrowed to a metro area throws the metro block away unless it is re-sent alongside.
+
+The tool text says none of this. `update_campaign`'s description gives one direction only — *"writing region/city/postal_code clears metro"* — `create_campaign`'s says nothing about replacement at all, and neither mentions what `country_targeting` does to the blocks beneath it (checked 2026-12-29).
+
+**DMA targeting is gone — `metro_targeting` replaces it** (MCP and platform source, both checked 2026-12-29). `dma_country_targeting` is no longer a field on either side: the platform's campaign model dropped it, and the MCP **refuses it with an error naming the field** on a create, an update and a reach estimate — before the platform sees the call, never dropped or rewritten. A read will not show it. Metro covers US metro market areas and is **US-only**: it needs `country_targeting` set to **exactly one** country, `US`, type `INCLUDE` (US alongside a second country is refused), and that country **may be set in the same call** — the tool text says it must *already* be set, which the platform does not require (checked 2026-12-29). Take codes from `search_geos(dimension="metro", country_code="US")` and send the `code`, never the display name. For targeting, say *metro areas* rather than DMAs, and answer a DMA request with metro instead of sending the user to the Realize UI.
 
 | Field | Shape | Resolver |
 |---|---|---|
-| `country_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [ISO-2 codes]}` | `search_geos(dimension=countries)` |
-| `region_country_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [region IDs]}` | `search_geos(dimension=regions)` |
-| `dma_country_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [DMA codes]}` | `search_geos(dimension=dma)` |
-| `city_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [city IDs]}` | `search_geos(dimension=cities)` |
+| `country_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [ISO-2 codes]}` — max 100 | `search_geos(dimension=countries)` |
+| `region_country_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [region IDs]}` — max 100 | `search_geos(dimension=regions)` |
+| `metro_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [metro codes]}` — US only, max 400 | `search_geos(dimension=metro, country_code=US)` |
+| `city_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [city IDs]}` — max 1000 | `search_geos(dimension=cities)` |
 | `postal_code_targeting` | `{type: INCLUDE|EXCLUDE|ALL, value: [postal codes]}` | `search_geos(dimension=postal_codes)` |
 
 ### Platform / device
@@ -345,7 +353,7 @@ The canonical matrix lives in `knowledge/bidding.md` ("Bid Levers — What's Pos
 | Tool | Returns | Used for |
 |---|---|---|
 | `search_accounts(query, page, page_size)` | Account list with opaque `account_id` strings | Resolve account first. `page_size` hard cap = 10. |
-| `search_geos(dimension, country_code?)` | Geo entities | Country / region / DMA / city / postal codes. Pick one dimension per call. |
+| `search_geos(dimension, country_code?)` | Geo entities | `countries`, `regions`, `metro`, `cities`, `postal_codes` — pick one per call. Every dimension but `countries` needs `country_code`; `metro` is US-only. There is no `dma` dimension. |
 | `search_audiences(account_id, audience_id?, audience_type?, combinable?, search_text?, country_codes?, country_targeting_type?)` | Every audience on the account, across all subtypes | Pixel-built segments, CRM uploads, saved combined audiences. **There is no `query` parameter.** See `knowledge/audiences.md` for the three modes and the traps. |
 | `search_lookalike_audiences(account_id, country_code?)` | Predictive audiences already built on the account | Pixel-, CRM- and PBP-seeded. `country_code` is a single ISO-2 code. **There is no `query` parameter**, and seeds are built in the Realize UI — no MCP tool creates one. |
 | `search_contextual_segments(account_id, country_codes?, country_targeting_type?)` | Network-wide marketplace catalogue | Demographics, interests, 3P data partner segments. NEVER expected empty for a US-targeted campaign. |

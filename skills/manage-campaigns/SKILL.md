@@ -347,10 +347,13 @@ If the user did not explicitly say to launch, set `is_active=false` (or omit, si
 
 The full-replace gotcha: each targeting block is partial-merge at the section level (sending `region_country_targeting` alone does not affect `country_targeting`), but **within** a section, the values are full-replace — sending `country_targeting={include:['CA']}` *replaces* the include list with `['CA']` and deletes everything else.
 
+**Geo breaks the section rule, in both directions.** A geo write can clear a block the user never mentioned — `references/mcp-write-surface.md` → *Geo* owns the three rules. Treat every geo write as touching all five geo blocks until the read proves otherwise.
+
 Mandatory pattern:
 
 1. Resolve `account_id`, `campaign_id`.
 2. Call `get_campaign` and **read the current targeting block** the user wants to touch.
+   - **On any geo write, read all five geo blocks, not just the one being changed.** A geo write can silently clear a stored block nobody mentioned (`references/mcp-write-surface.md` → *Geo*), and step 4 cannot name what it never read.
    - **If `campaign_group_id` is a positive number and the stored `bid_strategy` is anything but `MAX_CONVERSIONS`**, do the group read and apply the second exception in *Scalars only* step 3 before building the preview — an automatically-split group refuses a targeting edit on such a campaign like any other update.
    - **`conversion_rules` only — the current list is not the whole story.** An empty `rules` array means the campaign inherits from its Campaign Group, not that it has no goal. If `campaign_group_id` is a positive number, read the group per `knowledge/campaign-structure.md` → *Reading a campaign group* **before** building the preview, and render the inheritance rather than the empty list:
    ```
@@ -360,7 +363,7 @@ Mandatory pattern:
    ```
    Rendering `Current: [] → After update: [Purchase]` here is the specific failure to avoid: it tells the user they are adding a goal to a campaign that has none, while silently dropping the ones it was actually optimizing toward.
 3. Merge the user's change into the current list client-side. Examples:
-   - "Also target Canada" with current `country_targeting.include=['US']` → merged value `['US','CA']`.
+   - "Also target Canada" with current `country_targeting.include=['US']` → merged value `['US','CA']`. **If the campaign also stores a region, metro, city or postal-code block, re-send that block in the same call** — writing `country_targeting` at all clears it otherwise.
    - "Remove Florida" with current `region_country_targeting.include=['FL','TX','NY']` → merged value `['TX','NY']`.
 4. Render the preview with the full-replace warning:
    ```
@@ -371,6 +374,12 @@ Mandatory pattern:
    ⚠ Targeting full-replace — this overwrites the entire <block> section.
    Current <block>: [ ... ]
    After update:    [ ... ]
+   ```
+   On a geo write that clears another block, add the line that names it — without it the
+   user approves a deletion they were never shown:
+   ```
+   ⚠ Also cleared by this write: <other block> (currently [ ... ])
+     Re-send it in this same call to keep it.
    ```
 5. `AskUserQuestion`: "Submit this `update_campaign` call?" Yes / Edit / Cancel.
 6. On Yes, call `update_campaign` with the FULL merged block.
