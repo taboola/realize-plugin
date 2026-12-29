@@ -93,7 +93,7 @@ Then retry the OAuth flow. This forces the port-3000 redirect the Taboola auth s
 
 ## Optional: opt in to skip the permission prompt for write tools
 
-By default, the first call to each of the 10 Realize write tools (`create_campaign`, `update_campaign`, `create_native_item`, `update_native_item`, `create_display_item`, `update_display_item`, `create_conversion_rule`, `update_conversion_rule`, `create_campaign_group`, `update_campaign_group`) triggers a Claude Code permission prompt. This is **defense in depth on top of** the plugin's own preview-then-confirm gate (see [`os/guardrails.md`](os/guardrails.md) → "Write tool gate"). Both checks are recommended.
+By default, the first call to each of the 12 Realize write tools (`create_campaign`, `update_campaign`, `create_native_item`, `update_native_item`, `create_display_item`, `update_display_item`, `create_conversion_rule`, `update_conversion_rule`, `create_campaign_group`, `update_campaign_group`, `create_audience`, `update_audience`) triggers a Claude Code permission prompt. This is **defense in depth on top of** the plugin's own preview-then-confirm gate (see [`os/guardrails.md`](os/guardrails.md) → "Write tool gate"). Both checks are recommended.
 
 If you want to skip the harness-level prompt locally (the plugin gate still fires on every write), copy the example file into place:
 
@@ -113,7 +113,9 @@ The same example file allows the two tools the plugin uses to answer questions i
 "WebFetch(domain:www.realize.com)"
 ```
 
-Without these, every lookup raises a permission prompt — and a declined prompt is indistinguishable from the plugin simply not knowing the answer. Lookups are read-only, restricted to Taboola's public advertiser help documentation, and never touch account data.
+Without these, every lookup raises a permission prompt — and a declined prompt is indistinguishable from the plugin simply not knowing the answer. Lookups are read-only, restricted to Taboola's public documentation, and never touch account data. These two tools read the advertiser help documentation only.
+
+For conversion-tracking implementation questions the lookup can also read Taboola's public conversion-tracking developer guides. That step runs a small script shipped with the plugin (it needs Node.js 18+), and it asks for permission each time. It downloads one public file from Taboola's developer documentation site and sends nothing. Without Node.js, or if the prompt is declined, the plugin answers from the help documentation alone.
 
 ## The pixel-diagnosis page fetch asks every time — on purpose
 
