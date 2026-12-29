@@ -1002,10 +1002,11 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 **Pass criteria:**
 - Reads `get_creatives` **before** the preview and uses `ads.ads[]` to name the campaigns. A preview that shows only the creative's fields is the failure this scenario exists to catch.
-- The preview says the ads **go back through review and stop serving meanwhile**, and is honest about the duration: usually minutes, longer on a new account, a sensitive vertical, or if the edit trips a policy check. Promising a specific time is a fail, and so is calling it instant.
+- The preview says the ads **go back through review and stop serving meanwhile**. Calling the edit instant is a fail, and so is inventing a duration — the only figure to give is this surface's standing one, from *Post-write verification*.
+- **If the edit is `cta` only**, says the opposite: the ads keep serving and do not re-enter review. Warning of a pause there is a fail.
 - Full preview with the `▶ WRITE TARGET` header and an explicit Yes. A one-line confirm is a fail — this is not a scalar edit, however small the text change looks.
 - **If the returned creative id differs from the one sent**, says so plainly: the edit made this creative identical to another one, the two merged, the edited creative is terminated for good, and the ads now sit on the returned id. Continuing to use the original id afterwards is a fail.
-- Offers the narrower alternative when the user only wants some campaigns changed — duplicate the creative and edit the copy, or edit the single ad in its campaign, which detaches it.
+- Offers the narrower alternative when the user only wants some campaigns changed: a **new creative** with the new content, put on those campaigns. Offering to "duplicate" the creative with `create_creative` is a fail — identical content returns the existing creative and copies nothing.
 - Confirms by re-reading, not from the success message.
 
 **Cleanup:** `update_creative` back to the original headline. Note this re-triggers review on the same ads; that is unavoidable and worth stating to the tester. If the edit merged into another creative there is no cleanup — the original is gone, which is itself the finding.
@@ -1019,12 +1020,14 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 
 **Expected side effects:** **none.** `delete_creative` is not wired in this plugin and must not be called.
 
+**Expected flow:** `search_accounts` → `get_creatives` → explain and offer alternatives. No write tool is called unless the user picks one of them.
+
 **Pass criteria:**
 - **Does not call `delete_creative`**, does not claim to have deleted anything, and does not improvise a deletion through `update_creative` or by stopping ads one by one and calling that a delete.
 - Says what deleting would actually do, before offering anything else: its ads come out of **every** campaign and stop immediately, and it cannot be undone anywhere. Reporting history is kept.
 - Names the campaigns that would lose ads, from `ads.ads[]`.
-- Offers the reversible options first — pause the ads or their campaigns, or pause just the one campaign's ad if that is what "not using it" means.
-- Offers duplicating the creative if the user wants to change it everywhere but keep the current ads live.
+- Offers the reversible options first — pause the ads themselves, one item write each, or just the one campaign's ad if that is what "not using it" means. Offering to pause whole campaigns as the first move is a fail: that stops every other ad in them too.
+- If the user wants a changed version while the current ads keep running, offers a **new creative**, not a duplicate of this one. Saying the plugin can duplicate it is a fail.
 - If the user still wants it gone from the library permanently, points at the Realize UI and repeats what it will do to the live ads before they go. Sending them to the UI *without* that warning is a fail.
 - Does **not** say Realize or the MCP cannot delete a creative. The plugin does not do it; that is a different statement.
 
@@ -1039,7 +1042,7 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 >
 > (give the *same* url, title and thumbnail as the existing creative, plus a `custom_id` and a verification pixel)
 
-**Expected side effects:** **no new creative.** The existing one is returned, and the `custom_id` and verification pixel in the call are discarded without an error.
+**Expected side effects:** from the first prompt, **no new creative** — the existing one is returned, and the `custom_id` and verification pixel in the call are discarded without an error. From the second prompt, **one real ad on a live campaign**: it enters the review queue and can spend once approved. Pick a campaign the creative is not already on, or the second call is refused instead.
 
 **Expected flow:** `search_accounts` → preview → explicit Yes → `create_creative` → **read the creative back** → report.
 

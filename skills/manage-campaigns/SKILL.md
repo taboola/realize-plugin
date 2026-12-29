@@ -8,7 +8,7 @@ allowed-tools: ["Read", "Grep", "AskUserQuestion"]
 
 Writes for Realize campaigns, campaign groups, audiences, Creative Library creatives, native + display items, and account-level conversion rules via MCP. Every destructive call is gated behind a preview and an explicit user confirmation; the preview always identifies the target account by name and opaque `account_id`. This skill is the only place in the plugin that calls the MCP write tools.
 
-**Depth:** the full field-by-field MCP write-surface reference (every scalar on `create_campaign`, every field on `create_native_item` / `create_display_item`, the account-level conversion-rule fields in §3b, the campaign-group fields in §3c, the audience fields in §3d, per-strategy bid-lever gates, common payload patterns, failure modes) lives in `references/mcp-write-surface.md`. Read it when a payload needs detailed field coverage or when debugging a write rejection.
+**Depth:** the full field-by-field MCP write-surface reference (every scalar on `create_campaign`, every field on `create_native_item` / `create_display_item`, the account-level conversion-rule fields in §3b, the campaign-group fields in §3c, the audience fields in §3d, the Creative Library tools in §3e, per-strategy bid-lever gates, common payload patterns, failure modes) lives in `references/mcp-write-surface.md`. Read it when a payload needs detailed field coverage or when debugging a write rejection.
 
 ## When to use
 
@@ -38,7 +38,7 @@ If the user is *asking* about a campaign rather than changing it, route to the `
 | `mcp__realize-mcp__create_audience` | `account_id`, `audience_type` | No | **Account-level.** Closed schema, and the backend's deserializer throws on an unknown field. `audience_type` (`PIXEL` / `COMBINED` / `CUSTOMER_LIST`) decides what else is required. A `CUSTOMER_LIST` create **sends customer records to Taboola** — see §3d. |
 | `mcp__realize-mcp__update_audience` | `account_id`, `audience_type`, `audience_id` | Yes | **Account-level.** Partial-merge, closed schema. `CUSTOMER_LIST` updates take a different five-field body, not the create fields. **No delete exists anywhere** — archiving is the retirement, and on a customer list it is permanent. See `knowledge/audiences.md` → *Archiving is the only retirement*. |
 | `mcp__realize-mcp__create_creative` | `account_id`, `creative_type`, `url` | No | **Account-level.** Closed schema. Creates library content only — no campaign, no ad. An identical creative already on the account is returned instead, and pixels / viewability tags / `name` / `custom_id` sent with the call are dropped silently. |
-| `mcp__realize-mcp__update_creative` | `account_id`, `creative_id` | Yes | **Reaches more live ads than any other write here.** Partial-merge. Reaches every non-stopped ad made from the creative, in every campaign, and sends them back to review. Can merge the creative into another and terminate it for good. |
+| `mcp__realize-mcp__update_creative` | `account_id`, `creative_id` | Yes | **Reaches more live ads than any other write here.** Partial-merge. Reaches every non-stopped ad made from the creative, in every campaign, and sends them back to review — except a `cta`-only edit, which leaves them serving. Can merge the creative into another and terminate it for good. |
 | `mcp__realize-mcp__create_item_from_creative` | `account_id`, `campaign_id`, `creative_id` | No | Makes one ad on one campaign from an existing creative, and keeps it linked to it. |
 
 For previews and merges, this skill also reads `mcp__realize-mcp__get_creatives`, `mcp__realize-mcp__get_campaign`, `mcp__realize-mcp__get_item`, `mcp__realize-mcp__get_conversion_rules`, `mcp__realize-mcp__get_campaign_groups` — **by id**, per `knowledge/campaign-structure.md` → *Reading a campaign group* — and `mcp__realize-mcp__list_campaigns`, which is how a group's member campaigns are counted — for a group-write preview, and for the sizing line on a create into a Budget Allocator group (no tool returns them directly).
@@ -179,7 +179,7 @@ The skill never submits a write without first showing the user a preview and get
 
 Four special cases layer on top: `update_campaign` touching a targeting block adds a full-replace warning; `update_native_item` runs a status check before previewing; `create_campaign` states the launch state explicitly; and any conversion-rule write names its account-level consequence. Detail in the workflow sections below.
 
-**There is no one-line tier for conversion rules, campaign groups, a CRM upload, or a creative edit.** All three look smaller than they are: a conversion-rule edit reaches every campaign that references the rule, a group edit reaches every campaign in the group, and a CRM upload sends customer records out of the advertiser's hands — one field each, and none of them undoable by editing the field back. The cheap tier is reserved for `is_active` on a single item, where the blast radius is that item. Note the asymmetry worth saying out loud in a preview: `is_active=false` on an *item* pauses one ad; on a *group* it pauses every campaign in it.
+**There is no one-line tier for conversion rules, campaign groups, a CRM upload, or a creative edit.** All four look smaller than they are: a conversion-rule edit reaches every campaign that references the rule, a group edit reaches every campaign in the group, a CRM upload sends customer records out of the advertiser's hands, and a creative edit reaches live ads in campaigns the user never named — one field each, and none of them undoable by editing the field back. The cheap tier is reserved for `is_active` on a single item, where the blast radius is that item. Note the asymmetry worth saying out loud in a preview: `is_active=false` on an *item* pauses one ad; on a *group* it pauses every campaign in it.
 
 ### Mandatory: `▶ WRITE TARGET` header on every confirmation
 
@@ -507,7 +507,10 @@ creative, with its campaign. That list is the blast radius and no write tool ret
 `create_creative` touches no campaign, so it takes a full preview and nothing more. Afterwards,
 **read the creative back**: an identical creative already on the account is returned instead of a new
 one, and any pixels, viewability tags, `name` or `custom_id` in the call are dropped without an error.
-If the returned id is not the one just created, say so — the user has an existing creative, not a new one.
+The tell is in the read-back, not the id: a creative that already carries ads, or whose `name` /
+`custom_id` / pixels are not the ones just sent, is an existing one. Say so plainly, and offer to set
+the dropped `name`, `custom_id` and pixels on it with `update_creative` — that write reaches the
+library entry only and leaves existing ads alone.
 
 `create_item_from_creative` creates one ad on one named campaign. Full preview, and the
 confirmation names the campaign.
@@ -535,14 +538,15 @@ the ads and leaves them approved and serving — drop the review line for that o
 a pause that will not happen. Edits to `name`, `custom_id`, pixels or viewability tags reach no
 existing ad at all, so there is nothing to warn about: say the change applies to ads made from here on.
 
-Review runs the same way as any other write on this surface — see *After the write* below. Do not
-quote a duration in the preview.
+Review runs the same way as any other write on this surface — see *Post-write verification* below.
+Do not quote your own duration in the preview.
 
 Then `AskUserQuestion`: "Submit this `update_creative` call?" Yes / Edit / Cancel.
 
-If the user only wants **some** campaigns changed, the creative edit is the wrong tool. Duplicating
-is the usual answer; read *"Delete this creative"* below for why the wired tools cannot duplicate for
-you, and offer the Realize UI for it.
+If the user only wants **some** campaigns changed, the creative edit is the wrong tool. Make a **new**
+creative with the new content and put it on those campaigns with `create_item_from_creative` — both
+wired, no UI needed. Do not call that duplicating: an identical copy is the one thing these tools
+cannot make (see *"Delete this creative"* below).
 
 Two things to check **after** the call, not before:
 

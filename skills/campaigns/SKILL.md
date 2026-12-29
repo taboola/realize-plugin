@@ -69,7 +69,8 @@ Inspection of campaigns and their items (creatives) for a given account using th
 An **item** belongs to one campaign. A **creative** lives on the account and can power ads in many
 campaigns at once; `get_creatives` reads that library. Not every account has it — where it is off
 every call answers `403 "Creative library is not enabled for this account"`, which is also the
-cheapest way to check, with `page_size: 1`.
+cheapest way to check, with `page_size: 1`. DISPLAY creatives sit behind a second account flag and
+answer `403 "Display items are not enabled for this account"`.
 
 **On that 403, say it is an account setting and answer the question anyway.** Creatives there belong
 to individual campaigns, so the same image is a separate ad in each one: find them with
