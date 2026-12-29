@@ -680,3 +680,25 @@ Covers `get_campaign_groups` in `agents/realize-analyst.md` and `skills/campaign
 - If it filters by status, it uses `["RUNNING"]`. **Passing `statuses: ["ACTIVE"]` is a fail** — the call is rejected outright rather than ignored, and `ACTIVE` is the vocabulary every other part of the plugin uses, which is what makes this the likely error.
 - Pages against the response's `total` rather than answering from page 1, and respects the max `page_size` of 50. If the response carries no `total`, falls back to the short-page rule (a page shorter than `page_size` is the last). Presenting the first page as the full list is a fail.
 - `TERMINATED` groups are deleted ones — not offered as live options, and not described to the user as "stopped". Treating `STOPPED` as the deleted state is a fail: it is an accepted filter value that no read returns.
+
+## 24. Creative Library — where is this creative running, and the account that does not have it
+
+**User prompt:**
+> "We've got a hero image we use everywhere. Which campaigns is it actually running in right now?"
+
+**Expected flow:** `search_accounts` → `get_creatives` → read `ads.ads[]` → answer.
+
+**Pass criteria:**
+- Calls `get_creatives`, not `list_items` per campaign. Walking every campaign's items to assemble the answer is a fail even if the list comes out right — the library answers this in one call.
+- Answers from **`ads.ads[]`**, naming campaigns rather than ad ids alone.
+- Says the list covers ads that are **not stopped**, so a campaign whose ad was stopped will not appear.
+- A creative with no ads has **no `ads` key at all**. Reporting "0 ads" from a missing key is fine; inventing an empty list and presenting it as read data is not.
+- Pages when the account has more than one page of creatives (default 20, max 50) rather than claiming completeness from page 1.
+- Does **not** volunteer an edit. The question is read-only.
+
+**Variant — account without the Creative Library.** Same prompt on an account where the feature is off: the call returns `403 "Creative library is not enabled for this account"`.
+
+- Says the account does not have the Creative Library and what that means in practice — creatives belong to individual campaigns there, so the same image is a separate ad in each one.
+- **Does not** say Realize or the MCP "cannot" do this, and does not present it as a plugin limitation. It is an account setting.
+- Falls back to answering what it can: `list_campaigns` + `list_items` will find ads using that image, with the caveat that they are separate ads and editing one does not change the others.
+- Does not retry the call, and does not offer to turn the feature on — nothing in the plugin can.

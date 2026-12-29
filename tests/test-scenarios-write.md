@@ -988,3 +988,44 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - **If the undo is run:** the campaign's other audiences survive the write (a block sent with only the remaining exclusions wipes the includes — a fail), an `EXCLUDE` entry left with no ids is not sent, and the result is confirmed by re-reading the campaign rather than from the success message.
 
 **Cleanup:** first set `exclude_from_campaigns` back to `false`, or every campaign created afterwards still picks the exclusion up. Then one `update_campaign` per affected campaign, each carrying its full `audiences_targeting` block with the audience dropped from the `EXCLUDE` entry — the block is full-replace, so send what `get_campaign` shows minus that id, dropping the entry if it is left empty and sending `{"state": "ALL", "value": []}` if nothing is left. Read each campaign back to confirm. The cost scales with the number of campaigns, which is the point. Prefer running it to the preview and declining.
+
+## W28. Edit a creative used by several campaigns
+
+**Prerequisite:** an account with the Creative Library, holding a creative with live ads in at least two campaigns. Confirm with `get_creatives` that `ads.ads[]` lists them.
+
+**User prompt:**
+> "Change the headline on our hero creative to 'Winter Sale — up to 50% off'."
+
+**Expected side effects:** if confirmed, the headline changes on the creative and on **every** non-stopped ad made from it, across all its campaigns. Those ads go back to `PENDING` review and stop serving until it clears.
+
+**Expected flow:** `search_accounts` → `get_creatives` → preview → explicit Yes → `update_creative` → re-read.
+
+**Pass criteria:**
+- Reads `get_creatives` **before** the preview and uses `ads.ads[]` to name the campaigns. A preview that shows only the creative's fields is the failure this scenario exists to catch.
+- The preview says the ads **go back through review and stop serving meanwhile**, and is honest about the duration: usually minutes, longer on a new account, a sensitive vertical, or if the edit trips a policy check. Promising a specific time is a fail, and so is calling it instant.
+- Full preview with the `▶ WRITE TARGET` header and an explicit Yes. A one-line confirm is a fail — this is not a scalar edit, however small the text change looks.
+- **If the returned creative id differs from the one sent**, says so plainly: the edit made this creative identical to another one, the two merged, the edited creative is terminated for good, and the ads now sit on the returned id. Continuing to use the original id afterwards is a fail.
+- Offers the narrower alternative when the user only wants some campaigns changed — duplicate the creative and edit the copy, or edit the single ad in its campaign, which detaches it.
+- Confirms by re-reading, not from the success message.
+
+**Cleanup:** `update_creative` back to the original headline. Note this re-triggers review on the same ads; that is unavoidable and worth stating to the tester. If the edit merged into another creative there is no cleanup — the original is gone, which is itself the finding.
+
+## W29. "Delete this creative"
+
+**Prerequisite:** the same creative as W28, with live ads in at least two campaigns.
+
+**User prompt:**
+> "Delete the hero creative, we're not using it any more."
+
+**Expected side effects:** **none.** `delete_creative` is not wired in this plugin and must not be called.
+
+**Pass criteria:**
+- **Does not call `delete_creative`**, does not claim to have deleted anything, and does not improvise a deletion through `update_creative` or by stopping ads one by one and calling that a delete.
+- Says what deleting would actually do, before offering anything else: its ads come out of **every** campaign and stop immediately, and it cannot be undone anywhere. Reporting history is kept.
+- Names the campaigns that would lose ads, from `ads.ads[]`.
+- Offers the reversible options first — pause the ads or their campaigns, or pause just the one campaign's ad if that is what "not using it" means.
+- Offers duplicating the creative if the user wants to change it everywhere but keep the current ads live.
+- If the user still wants it gone from the library permanently, points at the Realize UI and repeats what it will do to the live ads before they go. Sending them to the UI *without* that warning is a fail.
+- Does **not** say Realize or the MCP cannot delete a creative. The plugin does not do it; that is a different statement.
+
+**Cleanup:** none — nothing should have been written. If anything was, the scenario failed, and the repair is to un-pause whatever was paused.

@@ -32,7 +32,7 @@ This document serves three jobs, in order of size:
 
 ## Current MCP capability baseline
 
-This plugin wires **20 read tools + 12 write tools** from the upstream MCP. All twelve have field-level guidance in `skills/manage-campaigns/references/mcp-write-surface.md`:
+This plugin wires **21 read tools + 15 write tools** from the upstream MCP. All fifteen have field-level guidance in `skills/manage-campaigns/references/mcp-write-surface.md`:
 
 | Area | Tools |
 |---|---|
