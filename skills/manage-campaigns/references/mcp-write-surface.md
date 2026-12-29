@@ -404,7 +404,7 @@ really means *change something and save it as new*. What to offer, and in what o
 once in `skills/manage-campaigns/SKILL.md` → *"Delete this creative"*. Follow it there rather than
 improvising from this paragraph.
 
-Four points where these tools' own descriptions disagree with the platform, all checked 2026-12-29.
+Where these tools' own descriptions disagree with the platform, all checked 2026-12-29.
 Follow this section, not the tool text, and say which it is if a user quotes the tool back.
 
 - `update_creative` says an edit "ALWAYS reaches every ad made from this creative" and lists `url`
