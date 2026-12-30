@@ -17,6 +17,7 @@ VERBOSE=${1:-}
 
 fail_count=0
 warn_count=0
+warn_hits=0
 
 # Set EXCLUDE to a URL regex immediately before a scan. Each hit line has the
 # matching URLs removed and is then re-tested against the rule: the line
@@ -76,12 +77,18 @@ scan_warn() {
         EXCLUDE=""
     fi
     if [ -n "$hits" ]; then
+        local total
+        total=$(printf '%s\n' "$hits" | wc -l | tr -d ' ')
         warn_count=$((warn_count + 1))
-        say "WARN  [$label]"
+        warn_hits=$((warn_hits + total))
+        say "WARN  [$label] — $total $([ "$total" -eq 1 ] && echo hit || echo hits)"
         if [ "$VERBOSE" = "--verbose" ]; then
             printf '%s\n' "$hits" | sed 's/^/        /'
         else
             printf '%s\n' "$hits" | sed 's/^/        /' | head -n 3
+            if [ "$total" -gt 3 ]; then
+                say "        … and $((total - 3)) more (run with --verbose to see all)"
+            fi
         fi
     fi
 }
@@ -120,9 +127,10 @@ while IFS= read -r rel; do
     if [ -f "$ROOT/$rel" ]; then
         ALLFILES+=("$ROOT/$rel")
     else
-        # Deleted but still tracked, a symlink, a submodule, or a name git
-        # quotes even with core.quotePath=false. Fail loudly rather than
-        # skipping: a silent skip is an unscanned file, which is the exact
+        # Deleted but still tracked, a broken symlink, a link to a directory,
+        # a submodule, or a name git quotes even with core.quotePath=false.
+        # (A symlink to a regular file is followed and scanned normally.)
+        # Fail loudly rather than skipping: a silent skip is an unscanned file, which is the exact
         # failure this scan exists to prevent.
         fail_count=$((fail_count + 1))
         say "FAIL  [Not a regular file — not scanned]"
@@ -293,7 +301,7 @@ scan_warn "Programmatic / PMP / DSP recommendation" '\b(programmatic(ally)?|via\
 
 say ""
 say "---------------------------"
-say "Summary: $fail_count FAIL, $warn_count WARN"
+say "Summary: $fail_count FAIL, $warn_count WARN ($warn_hits hits)"
 say "---------------------------"
 
 if [ $fail_count -gt 0 ]; then
