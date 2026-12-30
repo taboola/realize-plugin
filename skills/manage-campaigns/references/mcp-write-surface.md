@@ -230,13 +230,96 @@ Both are **closed schemas** (`additionalProperties: false`), unlike the campaign
 | `conversion_rules` | `{rules: [{id}]}` | Two choices, as in the UI. **Account default:** omit on create, or send `{rules: []}` on update. **Manual:** ACTIVE rule ids from `get_conversion_rules`, and each `id` is an **integer** here — unlike `campaign_group_id`, which is a string. On update, omitting the field keeps the group's current rules. These apply to every campaign in the group that sets none of its own. |
 | `group_type` *(read-only, not in the tool schema)* | `ORDER_ID` / `SHARED_BUDGET` / `REPRESENTATIVES` | The **kind** of grouping, not a statement about the budget, and the two are independent. Every campaign group created on a campaign-groups account is set to `SHARED_BUDGET` whatever its `budget_distribution_method` is, so `SHARED_BUDGET` alongside `CUSTOM` is the ordinary case and not a conflict. The other two values are legacy groupings. **Decide budget ownership from `budget_distribution_method` alone.** |
 | `budget_distribution_method` | `CUSTOM` or `AUTOMATIC` on write; a read can return more — `knowledge/campaign-structure.md` → *Campaign Groups* lists them | `CUSTOM` (the default) leaves each campaign its own budget; every other value is **managed budget**, where Taboola allocates the group's money and the member campaigns' budget fields are read-only. A managed group needs a **limited** budget, so an unlimited one is rejected — `NONE` with no daily cap and no limit at all. `NONE` plus a `daily_cap` is fine. |
-| `spending_limit_model` | `NONE` / `MONTHLY` / `ENTIRE` | Required on create. `MONTHLY` / `ENTIRE` take `spending_limit`. **`NONE` on its own is valid** — that is the unlimited group budget, and it is accepted on a `CUSTOM` split (a managed split rejects it, see the row above). The daily-cap requirement is **conditional**: once you send any one of `spending_limit`, `daily_cap` or `daily_ad_delivery_model` alongside `NONE`, the budget is no longer unlimited and a `daily_cap` becomes mandatory. So send `NONE` alone, or `NONE` with a cap — never `NONE` with pacing and no cap. (Platform source, checked 2026-11-04; the tool text requires the cap unconditionally.) |
-| `spending_limit` | number | For the chosen period, in account currency. |
-| `daily_cap` | number | Works only with `STRICT` pacing. Send a cap with `BALANCED` and the tool keeps the cap, switches to `STRICT`, and says so in the response. **Send `0` only on its own.** The tool reads `0` as "no cap" and stores it as none; paired with `STRICT` pacing the two contradict each other, and Realize rejects a non-positive cap when pacing is also sent. Omit the field rather than sending 0 with pacing. (Group tool only. On a **campaign**, zero also moves it off `STRICT` pacing — §3 → *Changing a daily budget*.) |
+| `spending_limit_model` | `NONE` / `MONTHLY` / `ENTIRE` / `SCHEDULED` | Required on create. **`SCHEDULED` is the dated-period budget** — see *Scheduled budgets* below; it is the one value that changes which other budget fields are legal, and sending any of the other three at a scheduled group **deletes every period it has**. `MONTHLY` / `ENTIRE` take `spending_limit`. **`NONE` on its own is valid** — that is the unlimited group budget, and it is accepted on a `CUSTOM` split (a managed split rejects it, see the row above). The daily-cap requirement is **conditional**: once you send any one of `spending_limit`, `daily_cap` or `daily_ad_delivery_model` alongside `NONE`, the budget is no longer unlimited and a `daily_cap` becomes mandatory. So send `NONE` alone, or `NONE` with a cap — never `NONE` with pacing and no cap. (Platform source, checked 2026-11-04; the tool text requires the cap unconditionally.) |
+| `spending_limit` | number | For the chosen period, in account currency. **Refused on a `SCHEDULED` group** — *"Cannot set spending_limit when spending_limit_model is SCHEDULED"* — on every update of one, not only at the switch. The periods carry the amounts instead, and the field reads back as null. |
+| `budget_schedule_config` | `{schedules: [{name, start_date, end_date, budget}], rollover_enabled}` | The dated periods of a `SCHEDULED` group. **Full-replace, and the most destructive shape on this surface** — see *Scheduled budgets* below before sending it. `rolled_over_budget` comes back on a read and is **read-only**: send it and the call is refused. |
+| `daily_cap` | number | Works only with `STRICT` pacing. Send a cap with `BALANCED` and the tool keeps the cap, switches to `STRICT`, and says so in the response. **Send `0` only on its own.** The tool reads `0` as "no cap" and stores it as none; paired with `STRICT` pacing the two contradict each other, and Realize rejects a non-positive cap when pacing is also sent. Omit the field rather than sending 0 with pacing. (Group tool only. On a **campaign**, zero also moves it off `STRICT` pacing — §3 → *Changing a daily budget*.) **On a `SCHEDULED` group this row does not apply.** With a **managed** split — `AUTOMATIC`, `FULLY_SHARED` and `CPA_BASED_ALLOCATION` alike, not `AUTOMATIC` alone — both the cap and the pacing field are refused outright — *"Cannot set daily_cap when spending_limit_model is SCHEDULED"* — and pacing is forced to `BALANCED`. With a `CUSTOM` split a cap is allowed but must not exceed the budget of **any** current or future period, and some accounts refuse it entirely. (Platform source, checked 2026-12-30; the tool text describes only the unscheduled case.) |
 | `daily_ad_delivery_model` | `BALANCED` / `STRICT` | `BALANCED` is the default and allows no cap — switching to it **clears** the group's cap. Switching an already-capped group to `STRICT` re-sends that cap. A new group defaults to `BALANCED`, so a create carrying `daily_cap` flips to `STRICT`. |
 | `conversion_configuration` | object *(read-only — not in either tool's schema, and both are closed, so sending it is rejected)* | The group's attribution window — how long after a click or a view a conversion still counts. **Only a by-id read returns it**; the listing leaves it null. `update_campaign_group` re-sends the stored value for you when you omit it, so a partial update does not clear it — but never echo a read payload back. |
 | `start_date` / `end_date` | `yyyy-MM-dd` | Start defaults to today on create; omit `end_date` for no end. Campaigns in the group must start on or after, and end on or before — on an update of the campaign as much as on its create. **`start_date` is read-only on an update on most accounts**; see *What the preview must say, beyond the field diff*, below this table. |
 | `is_active` | boolean | `false` pauses **the whole group**, `true` resumes it. |
+
+#### Scheduled budgets
+
+A group can hold **dated budget periods** instead of one running limit — *"January 40,000, February
+60,000"*. Realize calls it a **Scheduled Budget** (*"Schedule budgets by dates"*), and each row is a
+**period** with a name, a date range and a **Budget** — labelled **Spending limit** when the group's
+split is `CUSTOM`. Say *scheduled budget*, *period* and *roll over*, and nothing else — the tool's own
+description calls the feature "Budget Scheduler" and "Spending Limit Scheduler", which are build
+names no advertiser sees in the product. Do not repeat them back.
+
+It is `spending_limit_model: "SCHEDULED"` plus `budget_schedule_config`. **It is off unless the
+account has it** — a 403, *"Budget scheduling is not enabled for this account"*. With a `CUSTOM`
+split it needs a second account setting on top, and without that one the refusal is a 400 naming
+distribution methods — *"requires a managed budget_distribution_method"*. **Do not read that as
+advice to switch the split**: changing it rewrites every member campaign's bid strategy (see
+*What the preview must say, beyond the field diff*, below). Both refusals mean the same thing for the user — the feature is not on for this
+account — and the group's budget screen is gated on the same settings, so there is no screen to send
+them to either. Say it is not enabled on the account.
+
+**The period list is full-replace, and that is the whole danger.** Send `budget_schedule_config` and
+every **current or future** period you left out is **deleted** — the running one included, silently,
+with no second call. Ended periods are the exception: leaving one out is refused rather than
+deleting it, so a partial list either fails loudly or quietly drops live periods, depending on
+whether the group has history yet. Omit the field entirely and the schedule is untouched. So a
+change to one period is always read-then-write:
+
+1. `get_campaign_groups` **by `campaign_group_id`**. The plain listing returns no periods at all, so
+   it cannot be used for this.
+2. Copy every period back — name, dates and budget unchanged — and drop each `rolled_over_budget`.
+3. Apply the one change, then send the **whole** list.
+
+**Past periods must be sent back, exactly as they were.** Leave one out and the call is refused
+(*"All past schedules must be included in the update request"*); change one and it is refused again
+(*"ended schedules cannot be changed"*). They are history, and the API makes you carry it.
+
+The rest of the rules, all enforced (platform source, checked 2026-12-30). The tool's own
+description already carries most of them. What it does **not** say, and this section does: the two
+account settings and their refusals, that an empty list is refused with history and wipes without,
+that leaving `SCHEDULED` deletes past periods too and needs a replacement budget in the same call,
+that `daily_cap` and the pacing field are refused on a managed split, and that a period which has
+begun cannot be re-created.
+
+- **The running period** can have its name, its budget and its end date changed. Its end date cannot
+  go into the past, and its start date cannot be moved while it still covers today. **Leave it out
+  and it is deleted — and unless it began today, it cannot be put back**, because re-sending it is
+  read as a new period starting in the past, which is refused. The nearest recovery is then a fresh
+  period starting today, and the carried-over amount is lost either way. Treat dropping the running
+  period as one-way.
+- **A new period cannot start in the past.** Today is allowed. This is why nothing that has already
+  begun can be restored once it is gone.
+- **Periods may not overlap, not even by one shared day.** Gaps between them are allowed, and a
+  period may be a single day.
+- **Every period must sit inside the group's own start and end dates**, and the group's dates cannot
+  later be moved across an existing period — the periods have to be adjusted first.
+- **An empty list is never "no change".** `{"schedules": []}` is refused on a group that has an
+  ended period, and on one that has none it **wipes the schedule**, leaving a scheduled group with no
+  periods at all. Saying "leave this alone" means omitting the field.
+
+**Leaving the schedule destroys all of it, history included.** Sending `NONE`, `MONTHLY` or `ENTIRE`
+at a scheduled group deletes **every** period, the past ones too. The same call has to carry the
+budget that replaces them, and the shape is the one in the rows above: `MONTHLY` or `ENTIRE` with
+`spending_limit` and `daily_ad_delivery_model`, or — **on a `CUSTOM` split only, since a managed one
+rejects an unlimited budget** — `NONE` alone, or `NONE` with a `daily_cap` and `STRICT`. `NONE` with
+pacing and no cap is refused. This is the move to watch for: an agent asked to "set this group's budget to
+50,000 a month" would make it without ever mentioning the periods.
+
+**Rollover** carries a period's unspent budget into the next one. It is one setting for the group,
+not per period. Omitted on a create it is **off**; omitted on an update of a scheduled group it is
+**kept**. Changing only the rollover setting is not possible through this tool — its schema requires
+`schedules` — so that change still means sending the full period list back.
+
+**The amounts settle in the background, not on save.** The carried-over figure and the group's
+effective limit are recomputed by a scheduled job, so a read straight after the write can still show
+the old numbers. Say so rather than reporting the write as not having taken.
+
+**What this does to campaigns.** Either way the period's amount is a ceiling on the whole group, so
+**campaigns stop when the current period's limit is reached and run again when the next period
+starts** — that is how Realize describes it on the `CUSTOM` screen, and it is the sentence to use
+with an advertiser. What differs is the budgets underneath. On a **managed** split the campaigns
+draw on the group's budget and their own budget fields stop applying. On `CUSTOM` nothing is written
+down to them — each keeps its own budget, which still caps its own spend — and rollover raises only
+the group's limit. Never tell a `CUSTOM` advertiser their campaigns are unaffected by the schedule.
 
 #### Objective → KPI
 
