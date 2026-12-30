@@ -20,7 +20,7 @@
   "interface": {
     "displayName": "Realize Plugin",
     "shortDescription": "Manage Realize campaigns",
-    "longDescription": "Query Taboola Realize accounts, campaigns, items, targeting, conversion rules, and performance reports through natural language. Writes are gated by an account-targeted preview and explicit confirmation.",
+    "longDescription": "Query Realize accounts, campaigns, items, targeting, conversion rules, and performance reports through natural language. Writes are gated by an account-targeted preview and explicit confirmation.",
     "developerName": "Taboola",
     "category": "Productivity",
     "capabilities": ["Read Realize data", "Manage Realize campaigns"],
