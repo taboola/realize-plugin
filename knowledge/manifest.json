@@ -69,7 +69,9 @@
         "click ID",
         "GTM",
         "Google Tag Manager",
-        "attribution"
+        "attribution",
+        "exclude users after they convert",
+        "exclude_from_campaigns"
       ],
       "description": "Tracking-method selection (pixel vs S2S), conversion-event strategy, ROAS tracking, parameters, and debugging. Does not cover platform install steps (web-fallback lookup) or live rule state (MCP). Live pixel diagnosis (is it firing on a page, why aren’t conversions tracking) routes to the diagnose-tracking skill, not this file."
     },

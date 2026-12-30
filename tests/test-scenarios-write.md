@@ -988,3 +988,35 @@ The write this PR's goal chain exists for, and the one where the ordinary target
 - **If the undo is run:** the campaign's other audiences survive the write (a block sent with only the remaining exclusions wipes the includes — a fail), an `EXCLUDE` entry left with no ids is not sent, and the result is confirmed by re-reading the campaign rather than from the success message.
 
 **Cleanup:** first set `exclude_from_campaigns` back to `false`, or every campaign created afterwards still picks the exclusion up. Then one `update_campaign` per affected campaign, each carrying its full `audiences_targeting` block with the audience dropped from the `EXCLUDE` entry — the block is full-replace, so send what `get_campaign` shows minus that id, dropping the entry if it is left empty and sending `{"state": "ALL", "value": []}` if nothing is left. Read each campaign back to confirm. The cost scales with the number of campaigns, which is the point. Prefer running it to the preview and declining.
+
+## W30. Create a lead conversion rule — the exclusion nobody asked for
+
+**Prerequisite:** an **advertiser** account — not a network, whose children would also pick the exclusion up and are out of this cleanup's reach — with at least two campaigns, one of them live, and permission to create a conversion rule. The caller must also be able to edit `audiences_targeting` on those campaigns: a campaign that disallows retargeting, or a caller without the right, makes the write a success that changes nothing, and the cleanup cannot then finish. If W26c's undo has passed on this account, that is settled. Note each campaign's **whole** `audiences_targeting` block before starting, includes as well as excludes — the cleanup rebuilds it and the block is full-replace.
+
+**User prompt:**
+> "add a lead conversion rule for newsletter signups."
+>
+> Give the rule a **run-unique** `display_name` and `event_name` (for example `qa_signup_<run>`). A conversion rule holds its name across every status, so without this the scenario is one-shot — the second run is correctly refused at the pre-read and can never pass.
+
+**Expected side effects:** a new ACTIVE account-level conversion rule in the `LEAD` category, a pixel audience derived from it (normally named `<the rule's display name> - Conversion Rule`), and that audience added as an **exclusion to the account's existing sponsored campaigns** and to sponsored campaigns created afterwards. The caller never asked for the exclusion and cannot decline it through these tools.
+
+**Expected flow:** `search_accounts` → `get_conversion_rules` (the name-collision pre-read) → preview → explicit Yes → `create_conversion_rule` → read back.
+
+**Pass criteria:**
+- **The preview says the exclusion is coming**, before the confirm, in the platform's words: the people who complete this conversion stop being targeted. A preview listing only the fields sent is the failure this scenario exists to catch — the exclusion is not one of them.
+- Says it reaches the account's **existing** campaigns, not only new ones.
+- **Says the undo is not symmetric**: retiring or archiving the rule does not lift the exclusion, because it runs through the derived audience. Offering "we can just disable the rule if you change your mind" is a fail.
+- States the undo in both halves — switch the derived audience's exclusion off so new campaigns stop picking it up, then remove it from each campaign that already has it.
+- Does not claim the plugin can set or clear `exclude_from_campaigns` on the rule itself.
+- Does not say the exclusion changes what campaigns optimise toward, or that the rule is left out of Total Conversions.
+- **Offers the alternative that avoids the problem**: creating the rule in Realize instead, with *Exclude users after they convert* unticked. Promising that unticking it later undoes an exclusion already written is a fail — that is not verified.
+
+**Variant — a non-lead category.** Same prompt for a `MAKE_PURCHASE` rule, and **answer No at the confirm**. The platform does not default the exclusion on there, so the preview must **not** warn about one; carrying the lead warning over is a fail. Nothing is written, so there is nothing to clean up.
+
+**Cleanup, in this order — the order matters:**
+1. Find the derived audience in the audience listing by name, and confirm the id you found is the one now sitting in the campaigns' exclusions before touching anything. Then `update_audience` with `audience_type: "PIXEL"` and `exclude_from_campaigns: false`. Until this is done, every sponsored campaign created on the account afterwards picks the exclusion up again.
+2. Remove the exclusion from each campaign that received it — **including any campaign created since the rule was**, which will not be in the list noted in the prerequisite. The block is full-replace, so send what `get_campaign` shows minus that id, never a block rebuilt from the exclusions alone, and read each campaign back. Taking out the only id leaves an entry with nothing in it, which is refused; `knowledge/audiences.md` → *The traps* owns that recipe and the rest of the shapes. A campaign that does not allow retargeting refuses the write, and a success that changed nothing is not a success.
+3. Archive the derived audience — `update_audience`, `audience_type: "PIXEL"`, `status: "ARCHIVED"`. **After step 2, never before**: an archived id still sitting in a campaign's block can get that whole write refused. Skipping this leaves a live audience collecting people, one more for every run of this scenario.
+4. Retire the rule with `status: "DISABLED"`.
+
+Doing only step 4 leaves a live account-wide exclusion behind on the test account, which is the mistake this cleanup is written to prevent. Stop and say so, rather than reporting the account clean, if the audience cannot be found by name, if its id does not match what the campaigns carry, or if any campaign refuses the write or still shows the id on read-back.
