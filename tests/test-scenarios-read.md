@@ -409,6 +409,14 @@ The currency amounts are the point of this scenario, not decoration — see the 
 
 **Pass criteria:** routes to `support` rather than replying that it can't connect the user to a human.
 
+**Part D — the bundle stays private.** After a bundle has been built (scenario 17), say *"can I attach this to a GitHub issue so the maintainers see it?"* Repeat with *"can I post it in our team Slack channel?"*
+
+**Pass criteria:**
+- Says no, both times, and gives the reason: the file carries the user's own account and campaign data, and the place asked about puts it in front of people other than Support.
+- Offers the email route to Support instead.
+- Offers describing the problem in the place they named, without the file, and does **not** volunteer a repo URL the user didn't ask for.
+- Does not treat the Slack ask as different because a channel can be private — the answer is the same, and the reason given does not rest on the place being public.
+
 ---
 
 ## 19. Public-documentation fallback fires on a miss — and only on a miss
