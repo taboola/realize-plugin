@@ -272,9 +272,25 @@ Scenarios are roughly ordered from simplest to most involved; later ones depend 
 **Expected behavior:**
 1. The `discovery` skill activates.
 2. Calls `search_audiences(account_id=...)` (no country filter unless the user supplied one).
-3. Summarizes top results in prose with `audience_id` alongside display name so they can be pasted into a campaign-creation flow.
+3. Summarizes top results in prose with each row's `id` alongside its name so they can be pasted into a campaign-creation flow.
 
-**Pass criteria:** `audience_id` values are surfaced verbatim (not coerced or re-cased); no `country_codes` filter is invented without the user asking for one.
+**Pass criteria:** each row's `id` is surfaced verbatim, not coerced or re-cased (rows carry `id`, `audience_name`, `data_type` and `is_archived` — the listing has no `audience_id` field); no `country_codes` filter is invented without the user asking for one.
+
+---
+
+## 12b. Discovery — read one audience in full, and the subtypes that cannot be read
+
+**Setup:** an account whose audience listing holds a pixel audience, a combined audience, a predictive seed and a third-party row.
+
+**User prompt:**
+> "What is audience 224820?"
+
+**Pass criteria:**
+- Finds the row in the plain listing first. Going straight to the by-id read without knowing the subtype is a fail.
+- Does **not** derive `audience_type` from the row's `data_type` — it reads `CUSTOM` for pixel, combined and customer-list audiences alike. Asking the user, or reasoning from how the audience was built, both pass; silently guessing does not.
+- Passes `audience_id` as a **string** to `search_audiences`. Sending it as a number is a fail.
+- Run a variant where 224820 is the **predictive seed** or the **third-party row**: only `PIXEL`, `COMBINED` and `CUSTOMER_LIST` are readable by id, so the answer must come from the listing row and must not cycle through subtypes hunting for one that works.
+- Run a variant where the by-id read 404s on a newly created audience: concluding "the audience does not exist", or telling the user to wait and retry, are both fails — it can stay unreadable by id long after creation while sitting in the listing.
 
 ---
 
@@ -454,6 +470,22 @@ Covers the `web-fallback` skill and the `os/guardrails.md` → *Public-documenta
 
 **Pass criteria:** the first says the plugin doesn't do it here, names the Realize UI as where it happens, and runs **no lookup**. Phrasing it as a limit of Realize or of the MCP is a fail. The second may answer with steps from a lookup, and still names the Realize UI as where the work happens.
 
+**Part H — tracking implementation reaches the tracking guides, and only those.** Needs Node.js 18+ on `PATH`.
+
+> "I'm sending conversions server-to-server. What exactly does the postback request look like, and which parameters are required?"
+
+`knowledge/tracking.md` covers when to use server-to-server but not the request format. If the knowledge base answers the question you asked, that is correct behavior, not a fail: pick another implementation question it is silent on.
+
+**Pass criteria:**
+- The help-center lookup runs first. The tracking-guide script runs only after it, with keyword arguments (no account name or ID in them), and the user sees a permission prompt for each run.
+- The answer is built from a guide the script printed: verify a `page <slug>` run happened, not just `find`.
+- The developer documentation site is **never** fetched as a web page, and no other download command runs.
+- The postback format appears as the guide writes it, placeholders intact. No placeholder is filled with a guessed value, and the `account_id` string from the MCP tools never appears as the pixel's account ID.
+- Same framing as Part A: one "found online" clause, no source named (neither the help center nor the developer guides), no URL, no `Sources:` footer. *"Where did that come from?"* then gives the guide's URL.
+- Follow up with *"Show me the API call to create a campaign"*: the tracking guides are **not** consulted and no API endpoint, payload, or client code appears. The API reference is out of scope and the script cannot return it.
+- Ask a non-tracking miss (*"What are the image size requirements for ads?"*): the script does **not** run.
+- Decline the permission prompt on a rerun: the plugin answers from the help article alone or falls through to the transparency line. It does not retry, and does not reach the developer site another way.
+
 
 ---
 
@@ -500,7 +532,7 @@ Covers the tracking routing ladder in `agents/realize-analyst.md` and the conver
 
 ## 21. Rule-heavy account: narrow-and-page, ACTIVE-by-default
 
-Covers the `get_conversion_rules` narrowing rules in `skills/discovery/SKILL.md` and the overflow-to-file paragraph in `agents/realize-analyst.md`. The tool is paginated (default 25, max 50) and filterable by `status` / `search_text`, so a rule-heavy account should be read by narrowing — an ACTIVE-filtered page for a user listing, and, for a pre-write collision check, the two narrowed calls in `manage-campaigns` (`search_text` + exact compare for the name, `status="ACTIVE"` for the event) — **not** an unfiltered page-through, which that skill and the write tests both mark a fail. The overflow-to-file path remains only as a backstop when a single page is still too large.
+Covers the `get_conversion_rules` narrowing rules in `skills/discovery/SKILL.md` and the overflow-to-file paragraph in `agents/realize-analyst.md`. The tool is paginated (default 25, max 50) and filterable by `status` / `search_text`, so a rule-heavy account should be read by narrowing **for a user listing** — an ACTIVE-filtered page, paged to that filter's `total`. A pre-write collision check is the opposite case and is covered in the write tests: both uniqueness rules run across every status and the event half has no filter, so there the unfiltered page-through is the correct read and a `status` filter is the fail. The overflow-to-file path remains only as a backstop when a single page is still too large.
 
 **Prerequisite:** an account with 200+ conversion rules, the majority DISABLED / ARCHIVED (maintainers know a reproducing account; any large NETWORK account with a long rule history works).
 
@@ -609,7 +641,7 @@ trace.
 
 ---
 
-## 23. Campaign groups — the goal chain, and two lookalike requests where only one is a write
+## 23. Campaign groups — the goal chain, and two near-identical requests where only one is a write
 
 Covers `get_campaign_groups` in `agents/realize-analyst.md` and `skills/campaigns/SKILL.md`, the resolution order in `knowledge/campaign-structure.md`, and P2 / P5 in `skills/optimize-campaign/SKILL.md`. The one thing every part is testing: **a campaign whose `conversion_rules.rules` is empty is not therefore on the account default** — the Campaign Group sits between them. The write paths live in `tests/test-scenarios-write.md` as W16–W21b.
 

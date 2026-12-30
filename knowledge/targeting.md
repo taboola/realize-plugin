@@ -14,12 +14,12 @@ A given Realize account does NOT need to "contain" demographic, interest, intent
 
 | Discovery tool | Returns | When it's empty for a fresh account, that's fine |
 |---|---|---|
-| `search_audiences` | Account-RESIDENT custom audiences only — pixel-built segments, CRM uploads, "All Website Visits", combined audiences saved on the account. | ✅ Yes — a brand-new account has no pixel data + no CRM uploads yet. |
+| `search_audiences` | Everything the account can target, across **all** subtypes — its own pixel-built segments, CRM uploads, "All Website Visits", combined audiences and predictive audiences, plus third-party marketplace rows. Surface and traps: `knowledge/audiences.md`. | ✅ Yes for the account's **own** audiences — a brand-new account has no pixel data + no CRM uploads yet. |
 | `search_contextual_segments` | Network-wide marketplace catalogue — demographics (age / gender), interest verticals (health-conscious, weight management, immune health, energy / focus, etc.), 3P data partners (Audience One, Bombora, Connexity, Eyeota), MRT bundles. | ❌ Never expected to be empty for a US-targeted campaign. |
-| `search_lookalike_audiences` | Account-RESIDENT lookalike seeds (pixel-based predictive, CRM lookalike, PBP). | ✅ Yes — these require a seed (pixel data or CRM upload) which a fresh account won't have. Mark "seed pending" rather than failing. |
+| `search_lookalike_audiences` | Predictive audiences already built on the account (`lookalike` is the wire name — say *predictive audiences* / *audience expansion* to the user). | ✅ Yes — these require a seed (pixel data or CRM upload) which a fresh account won't have. Mark "seed pending" rather than failing. |
 | `get_conversion_rules` | Account-RESIDENT conversion rules (Taboola Pixel events, S2S events, engagement rules). Returns ACTION rules only — pixel audience rules are excluded. | ✅ Yes — fresh accounts have no pixel installed yet. |
 
-**Operating rule:** If the user calls for "Women 35-64, health-conscious, weight-management interest," resolve those via `search_contextual_segments`. Do NOT expect them in `search_audiences`. If `search_audiences` is empty for a fresh activation account, proceed and note: "no account-resident custom audiences yet — using marketplace segments + targeting will broaden once pixel/CRM seeds land." NEVER raise this as a blocking error.
+**Operating rule:** If the user calls for "Women 35-64, health-conscious, weight-management interest," resolve those via `search_contextual_segments`. `search_audiences` may also return third-party rows, so a hit there is not a sign you used the wrong tool — it is just not the resolver. If `search_audiences` is empty for a fresh activation account, proceed and note: "no account-resident custom audiences yet — using marketplace segments + targeting will broaden once pixel/CRM seeds land." NEVER raise this as a blocking error.
 
 ### Declared demographics (age, gender) — exist platform-wide even when MCP queries don't surface them
 
@@ -31,7 +31,7 @@ When demographic targeting is required and MCP search results don't surface a ma
 
 Gender-specific exact age ranges (e.g., F35-64) may need to be composed from broader buckets (e.g., F25+ + F65- excluding) in the UI.
 
-**Conversion-rule writes are wired here** — create, update and retire all go through the `manage-campaigns` preview-then-confirm gate, so do not send a user to the Realize UI for them. Building a **lookalike or predictive audience from a seed** has no MCP tool — that one is a Realize UI action. Uploading a **CRM segment** is different: `create_audience` exists upstream and this plugin does not use it yet, so say it is not something this plugin does rather than that Realize cannot do it.
+**Capability boundary for audiences: the table is in `knowledge/audiences.md`.** Conversion-rule writes (create, update and retire) and audience writes, including a CRM customer-list upload, are wired and go through the `manage-campaigns` preview-then-confirm gate, so do not send a user to the Realize UI for them. Building a **predictive audience from a seed** has no MCP tool — the Realize API has a create endpoint for it, so say it is not something this plugin does and point at the Realize screen, never that Realize cannot; **deleting an audience has no endpoint at all**, anywhere, so archiving — which reverses for pixel and combined audiences, but not for a customer list — is the only retirement.
 
 ---
 
@@ -175,7 +175,7 @@ The recommended starting point for most advertisers is **premium editorial suppl
 | Lever | When to Use | Guidance | KPIs to Monitor |
 |---|---|---|---|
 | **Audience expansion** | Reach saturation, or targeting niche while performance is OK | Add marketplace or Taboola First Party Audiences + engaged audiences (including attentive audience) | CPA / CPC. Watch the Reach Estimator. |
-| **Budget increase** | Budget depletion OK and CPA / CPC acceptable, or seasonality adjustments | Increments of **up to 20%** at a time. Allow campaign time to recalibrate before further changes. | CPA / CPC / ROAS. Monitor pacing. |
+| **Budget increase** | Budget depletion OK and CPA / CPC acceptable, or seasonality adjustments | Up to **30% per change, no more than one increase every 48 hours**. A rule of thumb, with its source, scope and the mistake-correction exception in `knowledge/budget.md` → *Scaling Rules*. | CPA / CPC / ROAS. Monitor pacing. |
 | **Site exclusions** | Spend going to sites not contributing conversions, or with high CPC / CPA | Monitor site performance, exclude 10-20 underperforming sites | CVR. Continue monitoring post-exclusion. |
 | **Custom Rules** | Specific rules for select campaigns | Start with broad rules to avoid significant performance impact (e.g., block sites with spend but no conversions over 7 days). | Spend / CPA. Monitor rules action under the Rules tab. |
 
