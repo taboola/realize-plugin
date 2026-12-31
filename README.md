@@ -163,7 +163,7 @@ The query window genuinely had no data, or you queried a campaign that didn't ru
 All three are **opaque identifiers** returned by the API. `account_id` is a string (e.g., `advertiser_12345_prod`) returned exclusively by `search_accounts`. `campaign_id` and `item_id` come from campaign/item tools. Pass them to follow-up calls exactly as received — don't reformat or coerce to numbers.
 
 **The plugin tried to create a campaign and failed.**
-Claude routes write-intent requests to the `manage-campaigns` skill, which previews the resolved payload (and the target account) and asks for confirmation before submitting. Delete, duplicate, and bulk operations aren't supported here yet — those fall back to the Realize UI. If Claude attempted something unexpected, run `/realize-plugin:support` to capture the transcript, then [file an issue](https://github.com/taboola/realize-claude-plugin/issues) with that file attached.
+Claude routes write-intent requests to the `manage-campaigns` skill, which previews the resolved payload (and the target account) and asks for confirmation before submitting. Delete, duplicate, and bulk operations aren't supported here yet — those fall back to the Realize UI. If Claude attempted something unexpected, run `/realize-plugin:support` to capture the transcript and email the file to Support@taboola.com — not to a GitHub issue. See *Getting help with a problem* below for why.
 
 **A write went to the wrong account.**
 Every write preview must lead with `▶ WRITE TARGET: <account name> (<account id>)`. If you saw the wrong account in that header before approving, the issue is at the account-resolution step — re-run the `accounts` skill to confirm the right account is selected before retrying. If the header was missing entirely, that's a bug — run `/realize-plugin:support` and send the resulting file to Support@taboola.com.
@@ -208,10 +208,15 @@ Why the whole transcript rather than a summary: if the plugin misread your quest
 
 **Your data:** nothing is sent anywhere automatically — the file is saved locally and emailing it is your decision. Credentials and tokens are stripped out. Account, campaign, and item IDs are deliberately kept, since Support can't reproduce an issue without them. The file also contains the campaign data shown in the session and your local folder paths; the preview tells you this before anything is written.
 
+**Email is the only route.** Don't attach the file to a GitHub issue, post it in a chat channel, or put it on a forum — it carries your own account and campaign data, and every one of those puts it in front of people other than Support. A private channel is no exception. If you want to raise the problem in one of those places as well, describe what happened without the file.
+
 ### Bugs and feature requests
 
-For product or security concerns, bug reports, and feature requests, open an issue at
+For product concerns, bug reports, and feature requests, open an issue at
 [github.com/taboola/realize-claude-plugin/issues](https://github.com/taboola/realize-claude-plugin/issues).
+Describe the problem in your own words — don't attach a support bundle, for the reason in *Getting help with a problem* above.
+
+Security issues go privately to the address in [SECURITY.md](SECURITY.md), never to a public issue.
 
 ---
 

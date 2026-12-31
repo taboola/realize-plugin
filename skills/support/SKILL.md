@@ -114,6 +114,7 @@ You don't need to delete the complaint file — the script removes it once the b
 ## Privacy
 
 - **Nothing is transmitted.** The script writes one local file. There is no upload path, by design.
+- **It goes to Support by email, and nowhere else.** If the user asks about attaching it to a GitHub issue, a forum or a shared channel, say no and say why: it carries their account and campaign data, and any of those puts it in front of people other than Support. A private channel is no exception. They can still raise the problem in the place they named by describing it, without the file — point them back at that place, and don't supply a repo link they didn't ask for.
 - **Credentials are stripped**: bearer tokens, `access_token`, `refresh_token`, `api_key`, `password`, `client_secret`, and JWTs.
 - **Business IDs are kept.** `account_id`, `campaign_id`, and `item_id` are preserved on purpose — PS cannot reproduce an issue without them.
 - **Local paths are included** as diagnostics, and the preview says so.
